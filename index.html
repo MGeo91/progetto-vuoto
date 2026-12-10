@@ -89,6 +89,15 @@ th{color:var(--dim);font-weight:600}
 .wh .sec.sel text,.wh .sec.sel .n{fill:var(--bg)}
 body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
 .wh .c{fill:var(--fish);stroke:#fff;stroke-width:2}
+#mkBox .row2{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:16px;font-weight:600}
+#mkBox .row2 span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mkd{display:inline-block;width:11px;height:11px;border-radius:3px;transform:rotate(45deg);margin-right:8px}
+.mkp{width:16px;height:16px;border-radius:3px;transform:rotate(45deg);border:2px solid #fff;margin:-8px 0 0 -8px;cursor:pointer}
+.mkl{position:absolute;white-space:nowrap;font:700 13px Rajdhani,sans-serif;background:var(--panel);color:var(--ink);padding:1px 6px;border-radius:8px;border:1px solid var(--c,var(--line));pointer-events:none}
+.mkp+.mkl{left:12px;top:-10px}
+.mka{transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer}
+.lowz .mkl{display:none}
+textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 #qN{height:64px;font-size:40px;text-align:center;margin:0}
 @media(max-height:720px){.btn{height:48px}#bFish{height:70px}.bar{gap:7px}}
 @media(orientation:landscape) and (max-height:560px){
@@ -170,6 +179,22 @@ body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
   </div>
 </div>
 
+<!-- Segnali -->
+<div class="sheet" id="shMk" hidden>
+  <h2><span id="mkT">Nuovo segnale</span><button class="x" data-close>×</button></h2>
+  <label>Nome<input id="mkN" placeholder="es. Vivaio nord"></label>
+  <div class="chips" id="mkK" style="margin-top:8px"></div>
+  <label style="display:block;margin-top:10px">Coordinate, una per riga (1 = punto, 3 o più = area)<textarea id="mkP" rows="4" placeholder="44°03.600'N 012°36.000'E"></textarea></label>
+  <div class="note" id="mkI">Vanno bene gradi e primi (44°03.600'N 012°36.000'E) oppure decimali (44.06, 12.60).</div>
+  <div class="act"><button class="big ghost" id="mkDraw">Disegna sulla mappa</button><button class="big" id="mkSave">Salva</button></div>
+  <div class="act" id="mkEx"><button class="big ghost" id="mkGo">Vai</button><button class="big danger" id="mkDel">Elimina</button></div>
+</div>
+<div class="sheet" id="shDraw" hidden>
+  <h2><span>Disegna area</span></h2>
+  <div class="note" id="dSum">Tocca la mappa per mettere i vertici, uno dopo l'altro.</div>
+  <div class="act"><button class="big ghost" id="dUndo">Togli ultimo</button><button class="big danger" id="dCancel">Annulla</button><button class="big" id="dDone">Fatto</button></div>
+</div>
+
 <!-- Menu -->
 <div class="sheet" id="shMenu" hidden>
   <h2><span>Menu</span><button class="x" data-close>×</button></h2>
@@ -189,6 +214,10 @@ body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
   <h3>Acqua</h3>
   <div class="chips"><button class="chip" id="wAuto">Auto</button><button class="chip" id="wMare">Mare</button><button class="chip" id="wDolce">Lago</button></div>
   <div class="note" id="wInfo"></div>
+  <h3>Segnali (vivai, boe, punti)</h3>
+  <div class="note">Tieni premuto sulla mappa per segnare un punto. Un vivaio si salva come area, con i suoi angoli.</div>
+  <div class="act" style="margin-top:6px"><button class="big ghost" id="mkNew">Nuovo</button><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa GPX<input id="mkIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label><button class="big ghost" id="mkExp">Esporta GPX</button></div>
+  <div id="mkBox"></div>
   <h3>Uscite</h3>
   <div class="scroll" id="sessBox"></div>
   <h3>Dati</h3>
@@ -795,13 +824,124 @@ $('xCsv').onclick = () => { if (!catches.length) return say('Nessuna cattura.', 
   const rows = catches.map(c => { const d = new Date(c.t), w = c.w || {};
     return [ymd(d), pad(d.getHours(),2)+':'+pad(d.getMinutes(),2), c.lat, c.lng, c.sp, c.tec, c.n, c.kg, c.depth, c.note, MOON[c.moon], w.wind, w.gust, w.dir, w.press, w.ptrend, w.temp, w.sst, w.wave, w.cloud, c.sog].map(q).join(';'); });
   dl('catture-' + stamp() + '.csv', '﻿' + head.join(';') + '\n' + rows.join('\n'), 'text/csv'); };
-$('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:3, catches, sessions, passes, route, set}), 'application/json');
+$('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:4, catches, sessions, passes, route, set, marks}), 'application/json');
 $('xIn').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text());
   if (Array.isArray(j.catches)){ const ids = new Set(catches.map(c => c.id)); j.catches.forEach(c => { if (!ids.has(c.id)) catches.push(c); }); saveC(); catches.forEach(fishMark); }
   if (Array.isArray(j.sessions)){ const ids = new Set(sessions.map(x => x.id)); j.sessions.forEach(x => { if (!ids.has(x.id)) sessions.push(x); }); sessions.sort((a,b) => a.start-b.start); sessStore(); }
   if (Array.isArray(j.passes)){ const ids = new Set(passes.map(x => x.id)); j.passes.forEach(x => { if (!ids.has(x.id)) passes.push(x); }); passes.sort((a,b) => a.start-b.start); pSave(); passDraw(); }
   if (Array.isArray(j.route) && !route.length){ route = j.route; saveRoute(); }
+  if (Array.isArray(j.marks)){ const ids = new Set(marks.map(x => x.id)); j.marks.forEach(x => { if (!ids.has(x.id)) marks.push(x); }); mkSaveS(); mkRedraw(); }
   say('Backup ripristinato: ' + catches.length + ' catture.', 3000); menuInfo(); } catch(err){ say('File non valido.', 3000); } };
+
+
+// ---------- Segnali: punti e aree (vivai, boe, secche...)
+const MK = {vivaio:{n:'Vivaio', c:'#ffd54a'}, boa:{n:'Boa', c:'#ff7a3d'}, secca:{n:'Secca', c:'#b58cff'}, relitto:{n:'Relitto', c:'#8aa6bd'}, pesca:{n:'Punto pesca', c:'#ff2fb4'}, altro:{n:'Altro', c:'#7dff6b'}};
+let marks = S.get('marks', []), mkCur = null, mkKind = 'vivaio', mkDraw = null, mkLay = L.layerGroup().addTo(map), mkAl = {};
+const fmtC = p => dm(p[0], true) + ' ' + dm(p[1], false);
+function parseCoord(line){
+  let t = String(line).toUpperCase().replace(/[°º'’′"”″]/g, ' ');
+  const hasL = /[NSEW]/.test(t);
+  if (!t.includes('.')) t = t.replace(/(\d),(\d)/g, '$1.$2');
+  t = t.replace(/[;,]/g, ' ');
+  const tok = t.match(/[NSEW]|[-+]?\d+(?:\.\d+)?/g); if (!tok) return null;
+  const grp = []; let g = null;
+  if (hasL){
+    const pre = /[NSEW]/.test(tok[0]);
+    tok.forEach(x => { if (/[NSEW]/.test(x)){ if (pre){ g = {h:x, v:[]}; grp.push(g); } else { if (g) g.h = x; g = null; } } else { if (!g){ g = {h:null, v:[]}; grp.push(g); } g.v.push(+x); } });
+  } else {
+    const n = tok.map(Number); if (n.length !== 2) return null; grp.push({h:'N', v:[n[0]]}, {h:'E', v:[n[1]]});
+  }
+  if (grp.length !== 2) return null;
+  const val = q => { if (!q.v.length || q.v.length > 3) return NaN; const a = Math.abs(q.v[0]); let d = a + (q.v[1]||0)/60 + (q.v[2]||0)/3600; if (q.v[0] < 0 || q.h === 'S' || q.h === 'W') d = -d; return d; };
+  let la = val(grp[0]), lo = val(grp[1]);
+  if (grp[0].h === 'E' || grp[0].h === 'W'){ const x = la; la = lo; lo = x; }
+  if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+  return [+la.toFixed(6), +lo.toFixed(6)];
+}
+function mkSaveS(){ try { localStorage.setItem('pb-marks', JSON.stringify(marks)); } catch(e){ say('Memoria del telefono piena.', 4000); } }
+const mkCent = m => m.pts.length === 1 ? m.pts[0] : [m.pts.reduce((a,q) => a+q[0], 0)/m.pts.length, m.pts.reduce((a,q) => a+q[1], 0)/m.pts.length];
+function mkRedraw(){
+  mkLay.clearLayers();
+  marks.forEach(m => { const c = (MK[m.k] || MK.altro).c, n = m.pts.length;
+    if (n >= 2){ (n >= 3 ? L.polygon(m.pts, {color:c, weight:2, fillColor:c, fillOpacity:.22, dashArray:'6 4', interactive:false}) : L.polyline(m.pts, {color:c, weight:3, dashArray:'6 4', interactive:false})).addTo(mkLay); }
+    const cp = mkCent(m), html = n === 1 ? '<div class="mkp" style="background:' + c + '"></div><span class="mkl" style="--c:' + c + '">' + esc(m.n) + '</span>' : '<span class="mkl mka" style="--c:' + c + '">' + esc(m.n) + '</span>';
+    L.marker(cp, {icon:L.divIcon({className:'', iconSize:[0,0], html}), keyboard:false}).on('click', () => { if (!editing && !mkDraw) mkEdit(m.id); }).addTo(mkLay);
+  });
+}
+function lowz(){ map.getContainer().classList.toggle('lowz', map.getZoom() < 12); }
+map.on('zoomend', lowz); lowz();
+function mkOpen(m, txt){
+  mkCur = m; mkKind = m ? m.k : (mkKind in MK ? mkKind : 'vivaio');
+  $('mkT').textContent = m ? 'Segnale' : 'Nuovo segnale'; $('mkN').value = m ? m.n : '';
+  $('mkP').value = txt != null ? txt : (m ? m.pts.map(fmtC).join('\n') : '');
+  $('mkEx').hidden = !m; $('mkI').textContent = "Vanno bene gradi e primi (44°03.600'N 012°36.000'E) oppure decimali (44.06, 12.60).";
+  delete $('mkDel').dataset.ok; $('mkDel').textContent = 'Elimina';
+  $('mkK').innerHTML = Object.keys(MK).map(k => '<button class="chip" data-k="' + k + '">' + MK[k].n + '</button>').join(''); mkChips(); open('shMk');
+}
+function mkChips(){ $('mkK').querySelectorAll('.chip').forEach(b => { b.classList.toggle('on', b.dataset.k === mkKind); b.onclick = () => { mkKind = b.dataset.k; mkChips(); }; }); }
+function mkEdit(id){ const m = marks.find(x => x.id === id); if (m) mkOpen(m); }
+$('mkSave').onclick = () => {
+  const lines = $('mkP').value.split('\n').map(x => x.trim()).filter(Boolean); if (!lines.length){ $('mkI').textContent = 'Metti almeno una coordinata.'; return; }
+  const pts = []; for (let i = 0; i < lines.length; i++){ const q = parseCoord(lines[i]); if (!q){ $('mkI').textContent = 'Non riesco a leggere la riga ' + (i+1) + ': «' + lines[i] + '».'; return; } pts.push(q); }
+  const name = $('mkN').value.trim() || MK[mkKind].n;
+  if (mkCur){ mkCur.n = name; mkCur.k = mkKind; mkCur.pts = pts; } else { marks.push({id: Date.now().toString(36), n: name, k: mkKind, pts}); }
+  mkSaveS(); mkRedraw(); close(); say((pts.length >= 3 ? 'Area' : 'Punto') + ' «' + name + '» salvato.', 2500); if (!$('shMenu').hidden) menuInfo();
+};
+$('mkDel').onclick = () => { if (!mkCur) return; if (!$('mkDel').dataset.ok){ $('mkDel').dataset.ok = 1; $('mkDel').textContent = 'Conferma'; return; }
+  marks = marks.filter(x => x !== mkCur); mkCur = null; mkSaveS(); mkRedraw(); close(); };
+$('mkGo').onclick = () => { if (!mkCur) return; const c = mkCent(mkCur); route = [[+c[0].toFixed(6), +c[1].toFixed(6)]]; wIdx = 0; saveRoute(); close(); say('Rotta verso «' + mkCur.n + '» (ha sostituito la rotta precedente).', 4000); };
+$('mkNew').onclick = () => mkOpen(null, last ? fmtC([last.p.lat, last.p.lng]) : '');
+// disegno sulla mappa
+let dLine = null;
+function dRefresh(){ const n = mkDraw.pts.length; if (dLine) dLine.remove(); dLine = (n >= 3 ? L.polygon(mkDraw.pts, {color:'#ffd54a', weight:2, dashArray:'4 4', interactive:false}) : L.polyline(mkDraw.pts, {color:'#ffd54a', weight:2, interactive:false})).addTo(map);
+  $('dSum').textContent = n ? n + (n === 1 ? ' vertice' : ' vertici') + (n < 3 ? ' (per un\'area ne servono almeno 3)' : '') : 'Tocca la mappa per mettere i vertici, uno dopo l\'altro.'; }
+function dEnd(){ mkDraw = null; if (dLine){ dLine.remove(); dLine = null; } }
+$('mkDraw').onclick = () => { const nm = $('mkN').value; mkDraw = {pts: [], nm, cur: mkCur}; editing = false; $('bRoute').classList.remove('on'); open('shDraw'); dRefresh(); };
+map.on('click', e => { if (!mkDraw) return; mkDraw.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); dRefresh(); });
+$('dUndo').onclick = () => { if (mkDraw){ mkDraw.pts.pop(); dRefresh(); } };
+$('dCancel').onclick = () => { const d = mkDraw; dEnd(); if (d && d.cur) mkOpen(d.cur); else close(); };
+$('dDone').onclick = () => { const d = mkDraw; if (!d || !d.pts.length) return; dEnd(); mkOpen(d.cur, d.pts.map(fmtC).join('\n')); if (d.nm) $('mkN').value = d.nm; };
+// tocco lungo sulla mappa = nuovo punto
+{ let lp = null; const mc = map.getContainer(), stop = () => { if (lp){ clearTimeout(lp.t); lp = null; } };
+  mc.addEventListener('pointerdown', e => { stop(); if (!e.isPrimary || editing || mkDraw || e.target.closest('.leaflet-control,.leaflet-marker-icon,.leaflet-popup')) return;
+    lp = {x:e.clientX, y:e.clientY, t:setTimeout(() => { const ll = map.mouseEventToLatLng(e); lp = null; if (navigator.vibrate) navigator.vibrate(30); mkOpen(null, fmtC([ll.lat, ll.lng])); }, 650)}; });
+  mc.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) stop(); });
+  ['pointerup','pointercancel'].forEach(t => mc.addEventListener(t, stop)); mc.addEventListener('contextmenu', e => { if (e.target.closest('#map')) e.preventDefault(); }); }
+// vicinanza alle aree
+function mkProx(p){
+  const kx = Math.cos(p.lat/R2D)*111320, ky = 110574, now = Date.now(); let msg = null;
+  for (const m of marks){ if (m.pts.length < 2) continue; const q = m.pts.map(v => [(v[1]-p.lng)*kx, (v[0]-p.lat)*ky]), closed = q.length >= 3; let best = Infinity, ins = false;
+    for (let i = 0, n = q.length; i < (closed ? n : n-1); i++){ const a = q[i], b = q[(i+1) % n], dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy; let t = l2 ? -(a[0]*dx+a[1]*dy)/l2 : 0; t = t<0?0:t>1?1:t;
+      best = Math.min(best, Math.hypot(a[0]+t*dx, a[1]+t*dy)); if (closed && (a[1] > 0) !== (b[1] > 0) && (b[0]-a[0])*(0-a[1])/(b[1]-a[1]) + a[0] > 0) ins = !ins; }
+    const d = ins ? 0 : best, st = ins ? 2 : d < 300 ? 1 : 0, was = mkAl[m.id] || {st:0, t:0};
+    if (st && (st > was.st || now - was.t > 300000)){ msg = ins ? 'Sei dentro «' + m.n + '»!' : '«' + m.n + '» a ' + Math.round(d/10)*10 + ' m'; mkAl[m.id] = {st, t:now}; }
+    else if (!st && was.st && d > 450) mkAl[m.id] = {st:0, t:was.t}; }
+  if (msg){ say(msg, 7000); if (navigator.vibrate) navigator.vibrate([200,100,200]); }
+}
+// elenco nel menu
+function mkList(){
+  $('mkBox').innerHTML = marks.length ? marks.map(m => '<div class="row2"><span><i class="mkd" style="background:' + (MK[m.k]||MK.altro).c + '"></i>' + esc(m.n) + ' · ' + (m.pts.length >= 3 ? 'area' : m.pts.length === 2 ? 'linea' : 'punto') + '</span><button class="chip" data-mv="' + m.id + '">Vedi</button><button class="chip" data-me="' + m.id + '">Modifica</button></div>').join('') : '<div class="note">Nessun segnale salvato.</div>';
+}
+$('mkBox').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.me) return mkEdit(b.dataset.me);
+  const m = marks.find(x => x.id === b.dataset.mv); if (!m) return; follow = false; $('bFollow').classList.remove('on'); close();
+  m.pts.length > 1 ? map.fitBounds(L.latLngBounds(m.pts), {padding:[60,60], maxZoom:17}) : map.setView(m.pts[0], Math.max(map.getZoom(), 15)); });
+// GPX
+$('mkExp').onclick = () => { if (!marks.length) return say('Nessun segnale da esportare.', 2500);
+  const x = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Plotter di bordo" xmlns="http://www.topografix.com/GPX/1/1">' +
+    marks.filter(m => m.pts.length === 1).map(m => '<wpt lat="' + m.pts[0][0] + '" lon="' + m.pts[0][1] + '"><name>' + esc(m.n) + '</name><type>' + m.k + '</type></wpt>').join('') +
+    marks.filter(m => m.pts.length > 1).map(m => '<trk><name>' + esc(m.n) + '</name><type>' + m.k + '</type><trkseg>' + (m.pts.length >= 3 ? m.pts.concat([m.pts[0]]) : m.pts).map(q => '<trkpt lat="' + q[0] + '" lon="' + q[1] + '"/>').join('') + '</trkseg></trk>').join('') + '</gpx>';
+  dl('segnali-' + stamp() + '.gpx', x, 'application/gpx+xml'); say('Segnali salvati nei download.', 3000); };
+$('mkIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const x = new DOMParser().parseFromString(await f.text(), 'application/xml'), kids = (el, n) => [...el.children].find(c => c.localName === n), ptsOf = (el, tag) => [...el.getElementsByTagNameNS('*', tag)].map(n => [+(+n.getAttribute('lat')).toFixed(6), +(+n.getAttribute('lon')).toFixed(6)]).filter(q => isFinite(q[0]) && isFinite(q[1]) && (q[0] || q[1]));
+    const guess = (el, nm) => { const t = ((kids(el, 'type') || {}).textContent || '') + ' ' + ((kids(el, 'sym') || {}).textContent || '') + ' ' + nm; return /vivai|mitil|cozz|mussel|farm/i.test(t) ? 'vivaio' : /boa|boe|buoy/i.test(t) ? 'boa' : /secca|shoal/i.test(t) ? 'secca' : /relitt|wreck/i.test(t) ? 'relitto' : /pesca|fish/i.test(t) ? 'pesca' : 'altro'; };
+    let add = 0; const put = (nm, k, pts) => { if (!pts.length) return; if (marks.some(m => m.n === nm && m.pts[0][0] === pts[0][0] && m.pts[0][1] === pts[0][1])) return; marks.push({id: Date.now().toString(36) + (add++).toString(36), n: nm, k, pts}); };
+    [...x.getElementsByTagNameNS('*', 'wpt')].forEach(w => { const nm = ((kids(w, 'name') || {}).textContent || 'Punto').trim(); put(nm, guess(w, nm), ptsOf({getElementsByTagNameNS: () => [w]}, 'wpt')); });
+    ['trk','rte'].forEach(tag => [...x.getElementsByTagNameNS('*', tag)].forEach(el => { const nm = ((kids(el, 'name') || {}).textContent || 'Area').trim(); let pts = ptsOf(el, tag === 'trk' ? 'trkpt' : 'rtept');
+      if (pts.length > 2 && pts[0][0] === pts[pts.length-1][0] && pts[0][1] === pts[pts.length-1][1]) pts.pop(); if (pts.length > 60){ let tol = 5; do { var sp = simplify(pts, tol); tol *= 1.6; } while (sp.length > 60); pts = sp; } put(nm, guess(el, nm), pts); }));
+    if (!add) return say('Nel file non ho trovato punti o aree nuovi.', 4000); mkSaveS(); mkRedraw(); menuInfo(); say('Importati ' + add + ' segnali.', 3500);
+  } catch(err){ say('File GPX non leggibile.', 4000); } };
+mkRedraw();
 
 addEventListener('orientationchange', () => setTimeout(() => map.invalidateSize(), 350));
 addEventListener('resize', () => setTimeout(() => map.invalidateSize(), 150));
@@ -821,7 +961,7 @@ function waterSet(m){ set.acqua = m; S.set('set', set); chipRow($('fSp'), specie
 $('wAuto').onclick = () => waterSet('auto'); $('wMare').onclick = () => waterSet('mare'); $('wDolce').onclick = () => waterSet('dolce');
 function menuInfo(){ waterInfo(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
-  $('sessBox').innerHTML = sessList();
+  $('sessBox').innerHTML = sessList(); mkList();
   $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + catches.length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
 ['sLim','sWarn'].forEach(id => $(id).addEventListener('change', () => { set.lim = Math.max(0.5, +$('sLim').value || 6); set.warn = Math.max(0, +$('sWarn').value || 0); S.set('set', set); }));
 const applyDay = () => document.body.classList.toggle('day', set.day);
@@ -854,7 +994,7 @@ function onFix(c, t){
   $('cog').textContent = (cogF == null || sogF < 0.4) ? '—' : deg3(cogF);
   $('lat').textContent = dm(p.lat, true); $('lon').textContent = dm(p.lng, false);
   const g = $('gpsv'); g.textContent = '±' + Math.round(c.accuracy) + ' m'; g.className = 'val ' + (c.accuracy <= 15 ? 'ok' : c.accuracy <= 50 ? 'warn' : 'bad');
-  coastShow(p); navInfo(); trackAdd(p, t); passAdd(p, t); driftInfo();
+  coastShow(p); mkProx(p); navInfo(); trackAdd(p, t); passAdd(p, t); driftInfo();
   if (!$('shRoute').hidden) legs();
 }
 function startGps(){
