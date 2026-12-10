@@ -249,6 +249,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
   </div>
   <div class="act"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Ripristina backup<input id="xIn" type="file" accept=".json" hidden></label><button class="big danger" id="xClrT">Cancella uscite</button></div>
   <div class="note" id="mInfo"></div>
+  <div class="act" style="margin-top:6px"><button class="big ghost" id="mReload">Ricarica app (ultima versione)</button></div>
 </div>
 
 <!-- Quanti pesci -->
@@ -1023,10 +1024,12 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
+const VER = '2026-12-10 · esiti + FISH ON';
+$('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
   $('sessBox').innerHTML = sessList(); mkList();
-  $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + fishes().length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
+  $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + fishes().length + ' · Versione ' + VER + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
 ['sLim','sWarn'].forEach(id => $(id).addEventListener('change', () => { set.lim = Math.max(0.5, +$('sLim').value || 6); set.warn = Math.max(0, +$('sWarn').value || 0); S.set('set', set); }));
 const applyDay = () => document.body.classList.toggle('day', set.day);
 $('mDay').onclick = () => { set.day = !set.day; S.set('set', set); applyDay(); menuInfo(); }; applyDay();
