@@ -218,6 +218,10 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
   <div class="note">Tieni premuto sulla mappa per segnare un punto. Un vivaio si salva come area, con i suoi angoli.</div>
   <div class="act" style="margin-top:6px"><button class="big ghost" id="mkNew">Nuovo</button><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa GPX<input id="mkIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label><button class="big ghost" id="mkExp">Esporta GPX</button></div>
   <div id="mkBox"></div>
+  <h3>Fondali (EMODnet)</h3>
+  <div class="chips"><button class="chip" id="bathC">Colori</button><button class="chip" id="bathI">Isobate</button></div>
+  <img id="bathLeg" alt="Legenda profondità" hidden style="margin-top:8px;max-width:100%;background:#fff;border-radius:6px;padding:4px">
+  <div class="note">Profondità da EMODnet (UE), risoluzione di circa 100 m: indicative, non adatte alla navigazione. Serve la connessione dati.</div>
   <h3>Uscite</h3>
   <div class="scroll" id="sessBox"></div>
   <h3>Dati</h3>
@@ -282,8 +286,14 @@ const set = S.get('set', {lim:6, warn:0.5, day:false, acqua:'auto'});
 
 // ---------- Mappa
 const map = L.map('map', {zoomControl:false}).setView([44.07, 12.62], 12);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, className:'base', attribution:'© OpenStreetMap · OpenSeaMap'}).addTo(map);
-L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, zIndex:1, className:'base', attribution:'© OpenStreetMap · OpenSeaMap'}).addTo(map);
+L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:5}).addTo(map);
+// fondali EMODnet (WMS aperto UE): colori e isobate, accesi dal menu
+const BATH_URL = 'https://ows.emodnet-bathymetry.eu/wms';
+const bath = {c: L.tileLayer.wms(BATH_URL, {layers:'emodnet:mean_rainbowcolour', format:'image/png', transparent:true, opacity:.55, zIndex:2, maxZoom:18, maxNativeZoom:13, attribution:'Fondali © EMODnet'}),
+              i: L.tileLayer.wms(BATH_URL, {layers:'emodnet:contours', format:'image/png', transparent:true, zIndex:3, maxZoom:18, maxNativeZoom:14})};
+let bathErr = 0, bathWarn = 0;
+Object.values(bath).forEach(l => { l.on('tileload', () => { bathErr = 0; }); l.on('tileerror', () => { if (++bathErr >= 4 && Date.now() - bathWarn > 120000){ bathWarn = Date.now(); bathErr = 0; say('Fondali non raggiungibili: serve la connessione dati.', 4000); } }); });
 
 const boatIcon = L.divIcon({className:'', iconSize:[44,44], iconAnchor:[22,22],
   html:'<div class="boat" id="boat" style="width:44px;height:44px"><svg viewBox="0 0 44 44" width="44" height="44"><path d="M22 3 L33 38 L22 31 L11 38 Z" fill="#ff2fb4" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>'});
@@ -965,7 +975,11 @@ function waterInfo(){ const am = set.acqua || 'auto';
   $('wInfo').textContent = 'In uso: ' + (waterType() === 'dolce' ? 'acqua dolce, specie di lago' : 'mare') + (am === 'auto' ? ' (riconosciuto dalla posizione)' : '') + '. Cambia le specie e disattiva il limite dalla costa.'; }
 function waterSet(m){ set.acqua = m; S.set('set', set); chipRow($('fSp'), specieList(), 'sp'); if (last) coastShow(last.p); menuInfo(); }
 $('wAuto').onclick = () => waterSet('auto'); $('wMare').onclick = () => waterSet('mare'); $('wDolce').onclick = () => waterSet('dolce');
-function menuInfo(){ waterInfo(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
+function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k] && !map.hasLayer(bath[k])) bath[k].addTo(map); if (!b[k] && map.hasLayer(bath[k])) bath[k].remove(); });
+  $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
+  const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
+['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
+function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
   $('sessBox').innerHTML = sessList(); mkList();
   $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + catches.length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
@@ -1037,7 +1051,7 @@ map.on('dragstart', () => { follow = false; $('bFollow').classList.remove('on');
 $('bFollow').onclick = () => { follow = true; $('bFollow').classList.add('on'); if (last) map.setView(last.p, Math.max(map.getZoom(), 13)); };
 
 // ---------- Avvio
-catches.forEach(fishMark); drawRoute(); trackInfo(); passInit();
+catches.forEach(fishMark); drawRoute(); trackInfo(); passInit(); bathSync();
 if (S.get('wake', false)) document.addEventListener('pointerdown', () => { if (!wake) lockScreen(); }, {once:true});
 startGps(); wxRetry();
 }
