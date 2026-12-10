@@ -98,6 +98,22 @@ body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
 .mka{transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer}
 .lowz .mkl{display:none}
 textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
+#boom{position:fixed;inset:0;z-index:1600;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;gap:6px}
+#boom .vg{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.0) 20%,rgba(0,0,0,.5) 100%);animation:bvg 2.4s ease-out forwards}
+#boom .fl{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:radial-gradient(circle,#fff 0,#ffd54a 35%,#ff4d5e 65%,transparent 70%);animation:bflash .7s ease-out forwards}
+#boom .ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;border:4px solid var(--acc);animation:bring 1s ease-out forwards}
+#boom .ring.r2{border-color:var(--fish);animation-delay:.12s;opacity:0}
+#boom .pt{position:absolute;left:50%;top:50%;width:var(--s);height:var(--s);margin:calc(var(--s)/-2);border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);animation:bpt var(--t) cubic-bezier(.1,.7,.3,1) forwards}
+#boom .t1{position:relative;font:700 clamp(46px,15vw,100px)/1 Rajdhani,sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 12px var(--fish),0 0 30px var(--fish),0 0 60px var(--acc);animation:bpop 2.4s cubic-bezier(.2,1.4,.4,1) forwards;transform:rotate(-4deg)}
+#boom .t2{position:relative;font:700 clamp(22px,7vw,38px)/1.1 Rajdhani,sans-serif;color:var(--amb);text-shadow:0 0 10px #000,0 0 18px var(--amb);animation:bpop2 2.4s cubic-bezier(.2,1.2,.4,1) .2s both}
+@keyframes bpt{from{transform:translate(0,0) scale(1);opacity:1}75%{opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+@keyframes bring{0%{transform:scale(.2);opacity:1}to{transform:scale(14);opacity:0}}
+@keyframes bflash{from{transform:scale(.3);opacity:1}to{transform:scale(20);opacity:0}}
+@keyframes bvg{0%{opacity:0}10%{opacity:1}100%{opacity:0}}
+@keyframes bpop{0%{transform:scale(0) rotate(-14deg);opacity:0}14%{transform:scale(1.3) rotate(-4deg);opacity:1}26%{transform:scale(1) rotate(-4deg)}84%{opacity:1}100%{transform:scale(1.06) rotate(-4deg);opacity:0}}
+@keyframes bpop2{0%{transform:translateY(20px) scale(.6);opacity:0}18%{transform:translateY(0) scale(1.1);opacity:1}28%{transform:scale(1)}84%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#boom .pt,#boom .ring,#boom .fl{display:none}}
+.fishm.e-seguito{background:#ffd54a}.fishm.e-avvistato{background:#8aa6bd}.fishm.e-slamato{background:#ff7a3d}
 #qN{height:64px;font-size:40px;text-align:center;margin:0}
 @media(max-height:720px){.btn{height:48px}#bFish{height:70px}.bar{gap:7px}}
 @media(orientation:landscape) and (max-height:560px){
@@ -152,8 +168,9 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 
 <!-- Cattura -->
 <div class="sheet" id="shFish" hidden>
-  <h2><span>Cattura salvata</span><button class="x" data-close>×</button></h2>
+  <h2><span>Pesce segnato</span><button class="x" data-close>×</button></h2>
   <div class="wx" id="fWhen">—</div>
+  <h3>Esito</h3><div class="chips" id="fEs"></div>
   <h3>Specie</h3><div class="chips" id="fSp"></div>
   <h3>Tecnica</h3><div class="chips" id="fTec"></div>
   <div class="row">
@@ -237,6 +254,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 <!-- Quanti pesci -->
 <div class="sheet" id="shQty" hidden>
   <h2><span id="qSp">Specie</span><button class="x" data-close>×</button></h2>
+  <div class="chips" id="qE" style="margin-top:6px"></div>
   <div style="display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;align-items:center;margin-top:8px">
     <button class="big ghost" id="qMinus" style="flex:none;height:64px;min-width:0;font-size:34px">−</button>
     <input id="qN" type="number" inputmode="numeric" min="1" value="1" aria-label="Quanti pesci">
@@ -465,7 +483,7 @@ function trackAdd(p, t){
   if (track.length % 5 === 0) sessStore(); trackInfo();
 }
 function sessSummary(s){
-  const cs = catches.filter(c => c.sess === s.id), n = cs.reduce((a,c) => a+(c.n||1), 0), d = s.dist ?? lenOf(s.track), ms = sessMs(s), h = ms/3600000, psn = Object.entries(passes.filter(p => p.sess === s.id && p.end).reduce((m, p) => { const n = TIPI[tp(p)].n; m[n] = (m[n] || 0) + 1; return m; }, {})).map(([k, v]) => k + ' ' + v).join(' · ');
+  const cs = fishes().filter(c => c.sess === s.id), ev = catches.filter(c => c.sess === s.id && !isC(c)), n = cs.reduce((a,c) => a+(c.n||1), 0), d = s.dist ?? lenOf(s.track), ms = sessMs(s), h = ms/3600000, psn = Object.entries(passes.filter(p => p.sess === s.id && p.end).reduce((m, p) => { const n = TIPI[tp(p)].n; m[n] = (m[n] || 0) + 1; return m; }, {})).map(([k, v]) => k + ' ' + v).join(' · ');
   const sp = {}; cs.forEach(c => { const k = c.sp || 'non indicata'; sp[k] = (sp[k]||0) + (c.n||1); });
   return '<table><tbody>' +
     '<tr><td>Partenza</td><td>' + new Date(s.start).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + '</td></tr>' +
@@ -474,6 +492,7 @@ function sessSummary(s){
     '<tr><td>Velocità media / max</td><td>' + (h > 0 ? (d/NM/h).toFixed(1) : '—') + ' / ' + (s.max ?? '—') + ' kn</td></tr>' +
     (psn ? '<tr><td>Attività</td><td>' + psn + '</td></tr>' : '') +
     '<tr><td>Pesci</td><td>' + n + (h > 0 && n ? ' (' + (n/h).toFixed(1) + '/ora)' : '') + '</td></tr>' +
+    (ev.length ? '<tr><td>Altri esiti</td><td>' + ESITI.filter(e => e[0] !== 'cattura').map(([k, l]) => ({k, l, v: ev.filter(c => c.esito === k).length})).filter(x => x.v).map(x => x.l + ' ' + x.v).join(' · ') + '</td></tr>' : '') +
     Object.entries(sp).map(([k,v]) => '<tr><td>· ' + esc(k) + '</td><td>' + v + '</td></tr>').join('') + '</tbody></table>';
 }
 $('bTrack').onclick = () => {
@@ -505,7 +524,7 @@ let delId = null;
 function sessList(){
   if (!sessions.length) return '<div class="note">Nessuna uscita chiusa.</div>';
   return '<table><thead><tr><th>Uscita</th><th>Durata</th><th>NM</th><th>Pesci</th><th></th></tr></thead><tbody>' +
-    sessions.slice().reverse().map(s => { const n = catches.filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
+    sessions.slice().reverse().map(s => { const n = fishes().filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
       return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button> <button class="chip' + (delId === s.id ? ' on' : '') + '" data-del="' + s.id + '">' + (delId === s.id ? 'Sicuro?' : 'Elimina') + '</button></td></tr>'; }).join('') + '</tbody></table>';
 }
 $('sessBox').addEventListener('click', e => {
@@ -529,7 +548,7 @@ const pToStart = L.polyline([], {color:'#ffd54a', weight:1.5, dashArray:'2 6', i
 const pLen = pts => { let d = 0; for (let i = 1; i < pts.length; i++) d += map.distance([pts[i-1][0], pts[i-1][1]], [pts[i][0], pts[i][1]]); return d; };
 const ll = q => [q[0], q[1]];
 const dirOf = pts => { if (pts.length < 2) return null; const a = L.latLng(pts[0][0], pts[0][1]), b = L.latLng(pts[pts.length-1][0], pts[pts.length-1][1]); return map.distance(a, b) >= 30 ? brg(a, b) : null; };
-const passFish = p => catches.filter(c => c.pass === p.id).reduce((a, c) => a + (c.n || 1), 0);
+const passFish = p => fishes().filter(c => c.pass === p.id).reduce((a, c) => a + (c.n || 1), 0);
 const fm = m => m < 900 ? Math.round(m) + ' m' : (m/NM).toFixed(2) + ' NM';
 const TIPI = {scarroccio:{n:'Scarroccio', c:'#7dff6b', ref:true, lab:'Deriva'}, traina:{n:'Traina', c:'#4db8ff', ref:true, lab:'Velocità'}, spinning:{n:'Spinning', c:'#c58bff', ref:false, lab:'Velocità'}, bolentino:{n:'Bolentino', c:'#ffb020', ref:false, lab:'Velocità'}};
 const tp = p => p.tipo || 'scarroccio';
@@ -632,6 +651,12 @@ const TECNICHE = ['Traina','Spinning','Bolentino','Scarroccio','Jigging','Eging'
 const MOON = ['Luna nuova','Crescente','Primo quarto','Gibbosa cresc.','Luna piena','Gibbosa cal.','Ultimo quarto','Calante'];
 const moonIdx = t => { const a = ((t/86400000 + 2440587.5 - 2451550.1)/29.530588853) % 1; return Math.round((a<0?a+1:a)*8) % 8; };
 let catches = S.get('catches', []), fMarks = {}, cur = null;
+const ESITI = [['avvistato','Avvistato'], ['seguito','Ha seguito'], ['cattura','Catturato'], ['slamato','Slamato']];
+function isC(c){ return (c.esito || 'cattura') === 'cattura'; }
+function fishes(){ return catches.filter(isC); }
+const nOf = l => l.reduce((a, c) => a + (c.n || 1), 0);
+function esitoChips(el, val, on){ el.innerHTML = ESITI.map(([k, l]) => '<button class="chip' + (k === val ? ' on' : '') + '" data-e="' + k + '">' + l + '</button>').join('');
+  el.onclick = e => { const b = e.target.closest('.chip'); if (!b) return; el.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); on(b.dataset.e); }; }
 const chipRow = (el, list, key) => { el.innerHTML = list.map(s => '<button class="chip" data-v="' + esc(s) + '">' + esc(s) + '</button>').join('');
   el.onclick = e => { const b = e.target.closest('.chip'); if (!b || !cur) return; cur[key] = cur[key] === b.dataset.v ? '' : b.dataset.v; paintChips(); saveC(); }; };
 const SPECIE_D = ['Black bass','Luccio','Persico reale','Cavedano','Scardola','Trota','Lucioperca','Siluro','Carpa','Coregone','Agone','Alborella','Tinca','Anguilla','Altro'];
@@ -643,15 +668,16 @@ function wxText(c){ const w = c.w; if (!w) return 'Meteo: da recuperare appena c
   return 'Vento ' + w.wind + ' kn da ' + deg3(w.dir) + ' · ' + w.press + ' hPa · aria ' + w.temp + '°C' + (w.sst!=null ? ' · acqua ' + w.sst + '°C' : '') + (w.wave!=null ? ' · onda ' + w.wave + ' m' : ''); }
 function fishMark(c){
   if (fMarks[c.id]) fMarks[c.id].remove();
-  const m = L.marker([c.lat, c.lng], {icon:L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,26], html:'<div class="fishm"></div>'})}).addTo(map);
+  const m = L.marker([c.lat, c.lng], {icon:L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,26], html:'<div class="fishm e-' + (c.esito || 'cattura') + '"></div>'})}).addTo(map);
   m.on('click', () => editCatch(c.id)); fMarks[c.id] = m;
 }
-let freshId = null;
+let freshId = null, esito0 = 'cattura';
 function editCatch(id, fresh){
   cur = catches.find(c => c.id === id); if (!cur) return; freshId = fresh ? id : null;
   const d = new Date(cur.t);
   $('fWhen').textContent = d.toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + ' · ' + dm(cur.lat,true) + ' ' + dm(cur.lng,false) + ' · ' + MOON[cur.moon] + ' · ' + wxText(cur);
   $('fN').value = cur.n; $('fKg').value = cur.kg; $('fDep').value = cur.depth; $('fNote').value = cur.note;
+  esito0 = cur.esito || 'cattura'; esitoChips($('fEs'), esito0, v => { cur.esito = v; saveC(); fishMark(cur); });
   chipRow($('fSp'), specieList(cur.sp, cur.acq), 'sp'); paintChips(); open('shFish');
 }
 ['fN','fKg','fDep','fNote'].forEach(id => $(id).addEventListener('input', () => { if (!cur) return;
@@ -661,8 +687,8 @@ function snapNow(){
   return {t, lat:+last.p.lat.toFixed(6), lng:+last.p.lng.toFixed(6), sog: sogF ? +(sogF*KN).toFixed(1) : null, sid: sess ? sess.id : null, pid: pact ? pact.id : null,
           tec: pact ? TIPI[tp(pact)].n : S.get('lastTec', ''), acq: waterType()};
 }
-function makeCatch(sn, sp, n){
-  const c = {id: sn.t.toString(36), t:sn.t, lat:sn.lat, lng:sn.lng, sog:sn.sog, sp:sp || '', tec:sn.tec, n:n || 1, kg:'', depth:'', note:'', moon: moonIdx(sn.t), w:null, sess:sn.sid, pass:sn.pid, acq:sn.acq};
+function makeCatch(sn, sp, n, esito){
+  const c = {id: sn.t.toString(36), t:sn.t, lat:sn.lat, lng:sn.lng, sog:sn.sog, sp:sp || '', tec:sn.tec, n:n || 1, esito: esito || 'cattura', kg:'', depth:'', note:'', moon: moonIdx(sn.t), w:null, sess:sn.sid, pass:sn.pid, acq:sn.acq};
   while (catches.some(x => x.id === c.id)) c.id += 'x';
   catches.push(c); saveC(); fishMark(c); getWx(c); trackInfo();
   if (navigator.vibrate) navigator.vibrate(120);
@@ -677,11 +703,11 @@ function ruotaSpecie(){
   const dol = waterType() === 'dolce', base = dol ? RUOTA_D : RUOTA, all = dol ? SPECIE_D : SPECIE;
   const pool = base.concat(all.filter(x => !base.includes(x) && x !== 'Altro')), d0 = ymd(new Date()), sc = {}, oggi = {};
   pool.forEach((x, i) => { sc[x] = -(i < base.length ? i : 100 + i); oggi[x] = 0; });
-  catches.forEach(c => { if (!(c.sp in sc)) return; const q = c.n || 1, isToday = ymd(new Date(c.t)) === d0; sc[c.sp] += q * (isToday ? 1000 : 1); if (isToday) oggi[c.sp] += q; });
+  fishes().forEach(c => { if (!(c.sp in sc)) return; const q = c.n || 1, isToday = ymd(new Date(c.t)) === d0; sc[c.sp] += q * (isToday ? 1000 : 1); if (isToday) oggi[c.sp] += q; });
   return pool.sort((a, b) => sc[b] - sc[a]).slice(0, 7).map(x => ({name:x, today:oggi[x]}));
 }
 const fb = $('bFish'), wheel = $('wheel'), SVGNS = 'http://www.w3.org/2000/svg';
-let fw = null, qSn = null, qSp = '';
+let fw = null, qSn = null, qSp = '', qEs = 'cattura';
 function wSlot(e){
   const vx = e.clientX - fw.bx, vy = e.clientY - fw.by, d = Math.hypot(vx, vy);
   if (d < 34 || d > fw.R + 90) return -1;
@@ -725,22 +751,38 @@ fb.addEventListener('pointercancel', wClose);
 fb.addEventListener('pointerup', e => {
   if (!fw) return; const sn = fw.sn, shown = fw.shown, slot = fw.shown ? wSlot(e) : -1, x = slot >= 0 ? fw.slots[slot] : null, moved = Math.hypot(e.clientX - fw.x0, e.clientY - fw.y0) > 14;
   wClose();
-  if (x && !x.other){ qSn = sn; qSp = x.name; $('qSp').textContent = x.name; $('qN').value = 1; open('shQty'); return; }
+  if (x && !x.other){ qSn = sn; qSp = x.name; qEs = 'cattura'; esitoChips($('qE'), 'cattura', v => { qEs = v; }); $('qSp').textContent = x.name; $('qN').value = 1; open('shQty'); return; }
   if (x && x.other){ const c = makeCatch(sn, '', 1); editCatch(c.id, true); return; }   // "Altre…": scheda completa, se la chiudi senza specie la cattura sparisce
   if (!moved && !shown) say('Tieni premuto Pesce, trascina su una specie e rilascia.', 3000);   // rilascio senza specie: annullato, non si salva nulla
 });
 $('qMinus').onclick = () => { $('qN').value = Math.max(1, (+$('qN').value || 1) - 1); };
 $('qPlus').onclick = () => { $('qN').value = (+$('qN').value || 0) + 1; };
 function qAdd(det){
-  if (!qSn) return; const n = Math.max(1, Math.round(+$('qN').value || 1)), c = makeCatch(qSn, qSp, n); qSn = null; close();
-  if (det) editCatch(c.id); else say(n + ' × ' + c.sp + ' salvato.', 2500);
+  if (!qSn) return; const n = Math.max(1, Math.round(+$('qN').value || 1)), c = makeCatch(qSn, qSp, n, qEs); qSn = null; close();
+  if (isC(c)) boom(fishCount(c)); else say((ESITI.find(e => e[0] === c.esito) || [0,''])[1] + ': ' + n + ' × ' + c.sp + ' segnato.', 2500);
+  if (det) editCatch(c.id);
 }
 $('qOk').onclick = () => qAdd(false); $('qDet').onclick = () => qAdd(true);
 $('qN').addEventListener('keydown', e => { if (e.key === 'Enter') qAdd(false); });
-$('fSave').onclick = () => { freshId = null; if (cur && cur.tec) S.set('lastTec', cur.tec); close(); };
+$('fSave').onclick = () => { const c = cur, anim = c && isC(c) && (freshId === c.id || esito0 !== 'cattura'); freshId = null; if (c && c.tec) S.set('lastTec', c.tec); close(); if (anim) boom(fishCount(c)); };
 $('fDel').onclick = () => { if (!cur) return; if (!$('fDel').dataset.ok){ $('fDel').dataset.ok = 1; $('fDel').textContent = 'Conferma'; return; }
   delete $('fDel').dataset.ok; $('fDel').textContent = 'Elimina';
   catches = catches.filter(c => c !== cur); fMarks[cur.id]?.remove(); saveC(); cur = null; close(); };
+
+// scoppio "FISH ON!!"
+function fishCount(c){ const dk = ymd(new Date(c.t)); return nOf(fishes().filter(x => c.sess ? x.sess === c.sess : ymd(new Date(x.t)) === dk)); }
+function boomSnd(){ if (!actx) return; try { const t = actx.currentTime;
+  [[170, 40, .38, .5, 'sine', 0], [500, 1200, .18, .12, 'triangle', .06]].forEach(([f0, f1, dur, vol, type, dl]) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f0, t + dl); o.frequency.exponentialRampToValueAtTime(f1, t + dl + dur); g.gain.setValueAtTime(vol, t + dl); g.gain.exponentialRampToValueAtTime(.001, t + dl + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t + dl); o.stop(t + dl + dur + .05); }); } catch(e){} }
+function boom(n){
+  const old = $('boom'); if (old) old.remove(); const el = document.createElement('div'); el.id = 'boom'; const cols = ['#ffd54a','#ff4d5e','#ff2fb4','#22e4ff','#ffffff'];
+  let h = '<div class="vg"></div><div class="fl"></div><div class="ring"></div><div class="ring r2"></div>';
+  for (let i = 0; i < 30; i++){ const a = Math.random()*Math.PI*2, d = 110 + Math.random()*230, sz = 5 + Math.random()*10;
+    h += '<i class="pt" style="--dx:' + (Math.cos(a)*d).toFixed(0) + 'px;--dy:' + (Math.sin(a)*d).toFixed(0) + 'px;--s:' + sz.toFixed(0) + 'px;--c:' + cols[i % 5] + ';--t:' + (0.7 + Math.random()*0.6).toFixed(2) + 's"></i>'; }
+  h += '<div class="t1">FISH ON!!</div><div class="t2">Sei a: ' + n + (n === 1 ? ' Pesce' : ' Pesci') + ' Oggi!</div>';
+  el.innerHTML = h; document.body.appendChild(el); boomSnd(); if (navigator.vibrate) navigator.vibrate([60, 40, 120]); setTimeout(() => el.remove(), 2600);
+}
 
 // meteo e mare all'ora della cattura (Open-Meteo, gratuito)
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1,2) + '-' + pad(d.getDate(),2);
@@ -762,8 +804,8 @@ const wxRetry = () => catches.filter(c => !c.w && Date.now()-c.t > 0 && Date.now
 
 // ---------- Analisi
 function analysis(){
-  const n = catches.reduce((s, c) => s + (c.n||1), 0);
-  if (!catches.length){ $('ana').innerHTML = '<div class="note">Ancora nessuna cattura. Usa il tasto Pesce quando abbocca: posizione, ora, luna e meteo si salvano da soli.</div>'; return; }
+  const n = nOf(fishes());
+  if (!fishes().length){ $('ana').innerHTML = '<div class="note">Ancora nessuna cattura. Usa il tasto Pesce quando abbocca: posizione, ora, luna e meteo si salvano da soli.</div>'; return; }
   const band = (v, cuts, labels) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return labels[i]; return labels[labels.length-1]; };
   const groups = [
     ['Per specie', c => c.sp || 'Non indicata'],
@@ -776,9 +818,11 @@ function analysis(){
     ['Acqua', c => c.w && c.w.sst != null ? band(c.w.sst, [14,18,22], ['<14°C','14–18°C','18–22°C','>22°C']) : null],
   ];
   const hrs = sessions.reduce((a,s) => a + sessMs(s)/3600000, 0);
-  let h = '<div class="note">' + n + ' pesci in ' + catches.length + ' catture' + (hrs > 0 ? ', ' + sessions.length + ' uscite, ' + hrs.toFixed(1) + ' ore in mare (' + (catches.filter(c => sessions.some(s => s.id === c.sess)).reduce((a,c) => a+(c.n||1), 0)/hrs).toFixed(1) + ' pesci/ora)' : '') + '. Con pochi dati le differenze possono essere solo caso.</div>';
+  let h = '<div class="note">' + n + ' pesci in ' + fishes().length + ' catture' + (hrs > 0 ? ', ' + sessions.length + ' uscite, ' + hrs.toFixed(1) + ' ore in mare (' + (fishes().filter(c => sessions.some(s => s.id === c.sess)).reduce((a,c) => a+(c.n||1), 0)/hrs).toFixed(1) + ' pesci/ora)' : '') + '. Con pochi dati le differenze possono essere solo caso.</div>';
+  { const ev = {}; catches.forEach(c => { const e = c.esito || 'cattura'; ev[e] = (ev[e]||0) + 1; });
+    if (Object.keys(ev).some(k => k !== 'cattura')) h += '<h3>Esiti</h3><div class="note">' + ESITI.map(([k, l]) => l + ' ' + (ev[k]||0)).join(' · ') + '</div>'; }
   for (const [title, fn] of groups){
-    const m = {}; catches.forEach(c => { const k = fn(c); if (k) m[k] = (m[k]||0) + (c.n||1); });
+    const m = {}; fishes().forEach(c => { const k = fn(c); if (k) m[k] = (m[k]||0) + (c.n||1); });
     const rows = Object.entries(m).sort((a,b) => b[1]-a[1]); if (!rows.length) continue;
     const max = rows[0][1];
     h += '<h3>' + title + '</h3><div class="grp">' + rows.map(([k,v]) => '<span>' + esc(k) + '</span><span><b style="width:' + (100*v/max).toFixed(0) + '%"></b></span><span>' + v + '</span>').join('') + '</div>';
@@ -787,7 +831,7 @@ function analysis(){
   if (done.length){
     h += '<h3 style="margin-top:22px">Condizioni osservate</h3><div class="note">Pesci all\'ora per condizione, tra parentesi quante uscite. Conta il tempo in mare, non solo le catture.</div>';
     for (const [k, title] of OBS){
-      const m = {}; done.forEach(s => { const v = s.obs[k]; if (!v) return; const n = catches.filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
+      const m = {}; done.forEach(s => { const v = s.obs[k]; if (!v) return; const n = fishes().filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
         const e = m[v] = m[v] || {n:0, h:0, u:0}; e.n += n; e.h += sessMs(s)/3600000; e.u++; });
       const rows = Object.entries(m).map(([v, e]) => [v, e.h > 0 ? e.n/e.h : 0, e.u]).sort((a,b) => b[1]-a[1]); if (!rows.length) continue;
       const max = Math.max(rows[0][1], 0.01);
@@ -824,15 +868,15 @@ function gpx(one){
   const list = one ? [one] : sessions.concat(sess ? [sess] : []); if (!list.length) return say('Nessuna uscita registrata.', 2500);
   const ids = new Set(list.map(s => s.id)), cs = catches.filter(c => one ? c.sess === one.id : true);
   dl((one ? 'uscita-' + ymd(new Date(one.start)) : 'uscite-' + stamp()) + '.gpx', '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Plotter di bordo" xmlns="http://www.topografix.com/GPX/1/1">' +
-    cs.map(c => '<wpt lat="' + c.lat + '" lon="' + c.lng + '"><time>' + new Date(c.t).toISOString() + '</time><name>' + esc((c.sp||'Cattura') + ' x' + c.n) + '</name></wpt>').join('') +
+    cs.map(c => '<wpt lat="' + c.lat + '" lon="' + c.lng + '"><time>' + new Date(c.t).toISOString() + '</time><name>' + esc((isC(c) ? '' : (ESITI.find(e => e[0] === c.esito) || [0,''])[1] + ': ') + (c.sp||'Cattura') + ' x' + c.n) + '</name></wpt>').join('') +
     list.map(s => '<trk><name>Uscita ' + new Date(s.start).toLocaleString('it-IT') + '</name><trkseg>' + s.track.map(t => '<trkpt lat="' + t[0] + '" lon="' + t[1] + '"><time>' + new Date(t[2]).toISOString() + '</time></trkpt>').join('') + '</trkseg></trk>').join('') + '</gpx>', 'application/gpx+xml');
 }
 $('xGpx').onclick = () => gpx(null);
 $('xCsv').onclick = () => { if (!catches.length) return say('Nessuna cattura.', 2500);
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const head = ['data','ora','lat','lon','specie','tecnica','pezzi','kg','fondale_m','note','luna','vento_kn','raffica_kn','dir_vento','pressione_hPa','trend_p_3h','aria_C','acqua_C','onda_m','nuvole_%','sog_kn'];
+  const head = ['data','ora','lat','lon','specie','tecnica','pezzi','kg','fondale_m','note','esito','luna','vento_kn','raffica_kn','dir_vento','pressione_hPa','trend_p_3h','aria_C','acqua_C','onda_m','nuvole_%','sog_kn'];
   const rows = catches.map(c => { const d = new Date(c.t), w = c.w || {};
-    return [ymd(d), pad(d.getHours(),2)+':'+pad(d.getMinutes(),2), c.lat, c.lng, c.sp, c.tec, c.n, c.kg, c.depth, c.note, MOON[c.moon], w.wind, w.gust, w.dir, w.press, w.ptrend, w.temp, w.sst, w.wave, w.cloud, c.sog].map(q).join(';'); });
+    return [ymd(d), pad(d.getHours(),2)+':'+pad(d.getMinutes(),2), c.lat, c.lng, c.sp, c.tec, c.n, c.kg, c.depth, c.note, c.esito || 'cattura', MOON[c.moon], w.wind, w.gust, w.dir, w.press, w.ptrend, w.temp, w.sst, w.wave, w.cloud, c.sog].map(q).join(';'); });
   dl('catture-' + stamp() + '.csv', '﻿' + head.join(';') + '\n' + rows.join('\n'), 'text/csv'); };
 $('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:4, catches, sessions, passes, route, set, marks}), 'application/json');
 $('xIn').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text());
@@ -982,7 +1026,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
   $('sessBox').innerHTML = sessList(); mkList();
-  $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + catches.length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
+  $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + fishes().length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
 ['sLim','sWarn'].forEach(id => $(id).addEventListener('change', () => { set.lim = Math.max(0.5, +$('sLim').value || 6); set.warn = Math.max(0, +$('sWarn').value || 0); S.set('set', set); }));
 const applyDay = () => document.body.classList.toggle('day', set.day);
 $('mDay').onclick = () => { set.day = !set.day; S.set('set', set); applyDay(); menuInfo(); }; applyDay();
