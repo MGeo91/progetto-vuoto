@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#05090f">
+<title>Plotter di bordo</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root{--bg:#05090f;--panel:rgba(5,13,22,.9);--ink:#e6f4ff;--dim:#8aa6bd;--acc:#22e4ff;--amb:#ffb020;--red:#ff4d5e;--fish:#ff2fb4;--line:rgba(34,228,255,.3)}
+body.day{--panel:rgba(255,255,255,.96);--ink:#02101c;--dim:#35506a;--acc:#005bb5;--amb:#b35c00;--red:#c4001a;--fish:#c4007f;--line:rgba(0,0,0,.3)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Rajdhani,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#map{position:absolute;inset:0;background:#0b1a29}
+body.day #map{background:#aad3df}
+body:not(.day) .base{filter:invert(1) hue-rotate(190deg) brightness(.8) contrast(.95) saturate(.55)}
+.hud{position:absolute;z-index:1000;left:0;right:0;top:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid var(--line)}
+.cell{background:var(--panel);padding:5px 10px 7px}
+.lab{font-size:13px;font-weight:600;color:var(--dim);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.val{font-size:clamp(24px,6.5vw,40px);font-weight:700;line-height:1;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.val small{font-size:.45em;color:var(--dim)}
+.sub{font-size:14px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pos{font:500 clamp(12px,3.2vw,15px)/1.35 'JetBrains Mono',monospace;white-space:nowrap}
+#coastCell{cursor:pointer}
+#cArrow{width:.8em;height:.8em;transition:transform .5s}
+.ok{color:var(--acc)}.warn{color:var(--amb)}.bad{color:var(--red)}
+#coastCell.alarm{animation:pulse 1s infinite}
+@keyframes pulse{50%{background:color-mix(in srgb,var(--red) 35%,var(--panel))}}
+.bar{position:absolute;z-index:1000;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:9px}
+.btn{width:60px;height:56px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 13px Rajdhani,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;padding:0}
+.btn svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+.btn.on{color:var(--bg);background:var(--acc);border-color:var(--acc)}
+.btn.rec.on{background:var(--red);border-color:var(--red);color:#fff}
+#bFish{height:84px;background:var(--fish);border-color:var(--fish);color:#fff;font-size:15px}
+#bFish svg{width:34px;height:34px}
+body.day .btn.on{color:#fff}
+#msg{position:absolute;z-index:1001;left:12px;right:84px;bottom:calc(56px + env(safe-area-inset-bottom,0px));background:var(--panel);border:1px solid var(--amb);padding:10px 12px;border-radius:10px;font-size:16px;font-weight:600}
+#scale{position:absolute;z-index:1000;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--panel);padding:4px 8px 6px;border-radius:8px;font:600 14px Rajdhani,sans-serif}
+#scale i{display:block;height:6px;border:2px solid var(--ink);border-top:0;margin-top:2px}
+.boat{transition:transform .6s linear}
+.wpt{width:26px;height:26px;border-radius:50%;background:var(--amb);color:#000;font:700 14px/26px Rajdhani,sans-serif;text-align:center;border:2px solid #fff}
+.wpt.act{background:#fff;border-color:var(--amb)}
+.fishm{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--fish);border:2px solid #fff}
+.leaflet-control-attribution{font-size:10px!important;background:rgba(0,0,0,.45)!important;color:#bbb!important}
+.leaflet-control-attribution a{color:#ddd!important}
+.leaflet-bottom.leaflet-right{right:84px}
+.leaflet-popup-content{font:600 15px/1.35 Rajdhani,sans-serif}
+.sheet{position:absolute;z-index:1002;left:0;right:0;bottom:0;max-height:78%;overflow:auto;background:var(--panel);border-top:1px solid var(--acc);padding:14px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));backdrop-filter:blur(6px)}
+.sheet h2{margin:0 0 8px;font-size:26px;display:flex;justify-content:space-between;align-items:center}
+.sheet h3{margin:16px 0 6px;font-size:17px;color:var(--acc)}
+.x{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;width:44px;height:44px;font-size:22px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:22px;padding:9px 14px;font:700 16px Rajdhani,sans-serif;cursor:pointer}
+.chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+label{font-size:14px;font-weight:600;color:var(--dim)}
+input,textarea{width:100%;font:600 16px Rajdhani,sans-serif;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:3px}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.big{flex:1;min-width:120px;height:50px;border-radius:12px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);font:700 18px Rajdhani,sans-serif;cursor:pointer}
+.big.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.big.danger{background:transparent;color:var(--red);border-color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--dim);font-weight:600}
+.scroll{overflow-x:auto}
+.grp{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3em;gap:4px 8px;align-items:center;font-size:15px;font-weight:600}
+.grp b{display:block;height:14px;background:var(--fish);border-radius:3px}
+.grp span:last-child{text-align:right}
+.note{font-size:14px;color:var(--dim);margin-top:8px}
+.wx{font-size:15px;color:var(--dim);margin-top:4px}
+#driftCell{position:relative;grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#driftCell[hidden]{display:none}
+#driftCell .val{font-size:clamp(18px,5.2vw,28px)}
+#driftCell .lab{font-size:12px}
+.dx{position:absolute;right:2px;top:0;width:34px;height:34px;border:0;background:none;color:var(--dim);font-size:22px;cursor:pointer}
+.pst{width:22px;height:22px;border-radius:50%;background:#ffd54a;color:#000;font:700 12px/18px Rajdhani,sans-serif;text-align:center;border:2px solid #fff}
+.pst.g{background:#7dff6b}
+#bFish{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#wheel{position:fixed;inset:0;width:100%;height:100%;z-index:1500;pointer-events:none}
+.wh .bk{fill:rgba(0,0,0,.4)}
+.wh .sec path{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.wh .sec text{fill:var(--ink);font:700 14px Rajdhani,sans-serif}
+.wh .sec .n{fill:var(--dim);font-weight:600}
+.wh .sec.sel path{fill:var(--acc)}
+.wh .sec.sel text,.wh .sec.sel .n{fill:var(--bg)}
+body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
+.wh .c{fill:var(--fish);stroke:#fff;stroke-width:2}
+#qN{height:64px;font-size:40px;text-align:center;margin:0}
+@media(max-height:720px){.btn{height:48px}#bFish{height:70px}.bar{gap:7px}}
+@media(min-width:700px){.sheet{left:auto;width:460px;right:84px;bottom:14px;border:1px solid var(--acc);border-radius:16px;max-height:calc(100% - 150px)}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="hud">
+  <div class="cell"><div class="lab">SOG nodi</div><div class="val" id="sog">—</div></div>
+  <div class="cell"><div class="lab">COG</div><div class="val" id="cog">—</div></div>
+  <div class="cell" id="coastCell"><div class="lab" id="coastLab">Costa</div><div class="val" id="coast">—</div><div class="sub" id="coastSub">limite —</div></div>
+  <div class="cell"><div class="lab">Posizione</div><div class="pos" id="lat">—</div><div class="pos" id="lon">—</div></div>
+  <div class="cell"><div class="lab">GPS</div><div class="val" id="gpsv" style="font-size:clamp(18px,5vw,26px)">attesa</div><div class="sub" id="trk">nessuna uscita</div></div>
+  <div class="cell"><div class="lab" id="wLab">Prossimo WPT</div><div class="val" id="wpt">—</div><div class="sub" id="wSub">nessuna rotta</div></div>
+  <div class="cell" id="driftCell" hidden></div>
+</div>
+
+<svg id="wheel" class="wh" hidden></svg>
+<div id="scale"><span id="scalet">—</span><i id="scalei"></i></div>
+<div id="msg" hidden></div>
+
+<div class="bar">
+  <button class="btn" id="bFish" aria-label="Segna cattura"><svg viewBox="0 0 24 24"><path d="M2 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/><circle cx="8" cy="11" r="1"/></svg>Pesce</button>
+  <button class="btn" id="bPass" aria-label="Avvia o chiudi attività"><svg viewBox="0 0 24 24"><path d="M3 8c3-3 5 3 8 0s5 3 8 0M3 16h13M14 12l4 4-4 4"/></svg>Attività</button>
+  <button class="btn on" id="bFollow" aria-label="Segui la barca"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Segui</button>
+  <button class="btn" id="bRoute" aria-label="Rotta"><svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17l4-6 2 3 4-6"/></svg>Rotta</button>
+  <button class="btn rec" id="bTrack" aria-label="Avvia o chiudi uscita"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>Uscita</button>
+  <button class="btn" id="bMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</button>
+</div>
+
+<!-- Cattura -->
+<div class="sheet" id="shFish" hidden>
+  <h2><span>Cattura salvata</span><button class="x" data-close>×</button></h2>
+  <div class="wx" id="fWhen">—</div>
+  <h3>Specie</h3><div class="chips" id="fSp"></div>
+  <h3>Tecnica</h3><div class="chips" id="fTec"></div>
+  <div class="row">
+    <div><label for="fN">Pezzi</label><input id="fN" type="number" inputmode="numeric" min="1" value="1"></div>
+    <div><label for="fKg">Peso kg</label><input id="fKg" type="number" inputmode="decimal" step="0.1"></div>
+    <div><label for="fDep">Fondale m</label><input id="fDep" type="number" inputmode="decimal"></div>
+  </div>
+  <div style="margin-top:10px"><label for="fNote">Note (esca, artificiale…)</label><input id="fNote" type="text"></div>
+  <div class="act"><button class="big" id="fSave">Fatto</button><button class="big danger" id="fDel">Elimina</button></div>
+</div>
+
+<!-- Rotta -->
+<div class="sheet" id="shRoute" hidden>
+  <h2><span>Rotta</span><button class="x" data-close>×</button></h2>
+  <div class="note">Tocca la mappa per aggiungere i waypoint; trascinali per spostarli. ETA alla velocità attuale.</div>
+  <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Tratto</th><th>Rotta</th><th>NM</th><th>Tot</th><th>ETA</th></tr></thead><tbody id="legs"></tbody></table></div>
+  <div class="act"><button class="big ghost" id="rUndo">Togli ultimo</button><button class="big danger" id="rClear">Cancella rotta</button><button class="big" id="rDone">Fine</button></div>
+  <h3>Scambia rotte</h3>
+  <div class="act" style="margin-top:4px"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa GPX<input id="rIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label><button class="big ghost" id="rShare">Condividi rotta</button></div>
+  <div class="note">Va bene un GPX con rotta, waypoint o traccia (la traccia viene semplificata in waypoint). Sostituisce la rotta attuale.</div>
+</div>
+
+<!-- Menu -->
+<div class="sheet" id="shMenu" hidden>
+  <h2><span>Menu</span><button class="x" data-close>×</button></h2>
+  <div class="chips">
+    <button class="chip" id="mDay">Modalità giorno</button>
+    <button class="chip" id="mWake">Schermo sempre acceso</button>
+    <button class="chip" id="mSim">Simulatore</button>
+    <button class="chip" id="mAna">Analisi catture</button>
+  </div>
+  <h3>Limite dalla costa</h3>
+  <div class="row">
+    <div><label for="sLim">Limite NM</label><input id="sLim" type="number" step="0.5" inputmode="decimal"></div>
+    <div><label for="sWarn">Preavviso NM</label><input id="sWarn" type="number" step="0.1" inputmode="decimal"></div>
+    <div><label>&nbsp;</label><button class="big ghost" id="sMute" style="height:44px;margin-top:3px">Silenzia</button></div>
+  </div>
+  <div class="note">Distanza dal punto di costa più vicino (dati OpenStreetMap). Il limite legale si misura dalle linee di base: tieni margine.</div>
+  <h3>Uscite</h3>
+  <div class="scroll" id="sessBox"></div>
+  <h3>Dati</h3>
+  <div class="act" style="margin-top:4px">
+    <button class="big ghost" id="xGpx">GPX tutte</button>
+    <button class="big ghost" id="xCsv">Catture CSV</button>
+    <button class="big ghost" id="xJson">Backup</button>
+  </div>
+  <div class="act"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Ripristina backup<input id="xIn" type="file" accept=".json" hidden></label><button class="big danger" id="xClrT">Cancella uscite</button></div>
+  <div class="note" id="mInfo"></div>
+</div>
+
+<!-- Quanti pesci -->
+<div class="sheet" id="shQty" hidden>
+  <h2><span id="qSp">Specie</span><button class="x" data-close>×</button></h2>
+  <div style="display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;align-items:center;margin-top:8px">
+    <button class="big ghost" id="qMinus" style="flex:none;height:64px;min-width:0;font-size:34px">−</button>
+    <input id="qN" type="number" inputmode="numeric" min="1" value="1" aria-label="Quanti pesci">
+    <button class="big ghost" id="qPlus" style="flex:none;height:64px;min-width:0;font-size:34px">+</button>
+  </div>
+  <div class="act" style="margin-top:16px"><button class="big" id="qOk">Aggiungi</button><button class="big ghost" id="qDet">Aggiungi e dettagli</button></div>
+  <div class="note">Posizione e ora sono quelle di quando hai premuto il tasto.</div>
+</div>
+
+<!-- Scelta attività -->
+<div class="sheet" id="shAct" hidden>
+  <h2><span>Che attività?</span><button class="x" data-close>×</button></h2>
+  <div class="act" style="flex-direction:column;margin-top:4px">
+    <button class="big" data-tipo="scarroccio" style="flex:none;height:60px">Scarroccio</button>
+    <button class="big" data-tipo="traina" style="flex:none;height:60px">Traina</button>
+    <button class="big" data-tipo="spinning" style="flex:none;height:60px">Spinning</button>
+    <button class="big" data-tipo="bolentino" style="flex:none;height:60px">Bolentino (ancorato)</button>
+  </div>
+  <div class="note">La puoi avviare dentro un'uscita o da sola. Ogni attività ha le sue statistiche e le sue catture.</div>
+</div>
+
+<!-- Riepilogo uscita -->
+<div class="sheet" id="shSum" hidden>
+  <h2><span id="sumTitle">Uscita in corso</span><button class="x" data-close>×</button></h2>
+  <div id="sumBody"></div>
+  <div class="note" style="margin-top:12px">Com'era il mare? Tocca quello che hai visto (puoi farlo anche dopo, da Menu → Uscite).</div>
+  <div id="obs"></div>
+  <div class="act"><button class="big danger" id="sumEnd">Chiudi uscita</button><button class="big ghost" id="sumGo">Continua</button></div>
+</div>
+
+<!-- Analisi -->
+<div class="sheet" id="shAna" hidden>
+  <h2><span>Analisi catture</span><button class="x" data-close>×</button></h2>
+  <div id="ana"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KN = 1.943844, NM = 1852, R2D = 180/Math.PI;
+const S = {get(k,d){try{const v=localStorage.getItem('pb-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+           set(k,v){try{localStorage.setItem('pb-'+k,JSON.stringify(v))}catch(e){}}};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = (n, w) => String(n).padStart(w, '0');
+const set = S.get('set', {lim:6, warn:0.5, day:false});
+
+// ---------- Mappa
+const map = L.map('map', {zoomControl:false}).setView([44.07, 12.62], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, className:'base', attribution:'© OpenStreetMap · OpenSeaMap'}).addTo(map);
+L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18}).addTo(map);
+
+const boatIcon = L.divIcon({className:'', iconSize:[44,44], iconAnchor:[22,22],
+  html:'<div class="boat" id="boat" style="width:44px;height:44px"><svg viewBox="0 0 44 44" width="44" height="44"><path d="M22 3 L33 38 L22 31 L11 38 Z" fill="#ff2fb4" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>'});
+let boat = null, accC = null, vec = null, coastLine = null;
+let follow = true, last = null, sogF = null, cogF = null, lastFix = 0, sim = null, wake = null;
+
+// ---------- Geometria
+function dm(v, isLat){ const h = isLat ? (v>=0?'N':'S') : (v>=0?'E':'W'); v = Math.abs(v); const d = Math.floor(v);
+  return pad(d, isLat?2:3) + '°' + ((v-d)*60).toFixed(3).padStart(6,'0') + "'" + h; }
+function brg(a, b){ const r=1/R2D, f1=a.lat*r, f2=b.lat*r, dl=(b.lng-a.lng)*r;
+  return (Math.atan2(Math.sin(dl)*Math.cos(f2), Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))*R2D + 360) % 360; }
+function dest(p, b, d){ const r=1/R2D, R=6371000, f1=p.lat*r, l1=p.lng*r; b*=r;
+  const f2=Math.asin(Math.sin(f1)*Math.cos(d/R)+Math.cos(f1)*Math.sin(d/R)*Math.cos(b));
+  return L.latLng(f2*R2D, (l1+Math.atan2(Math.sin(b)*Math.sin(d/R)*Math.cos(f1), Math.cos(d/R)-Math.sin(f1)*Math.sin(f2)))*R2D); }
+function angAvg(o, n, k){ if (o==null) return n; const d=((n-o+540)%360)-180; return (o+k*d+360)%360; }
+const deg3 = a => pad(Math.round(a)%360, 3) + '°';
+const fmtNm = m => { const n = m/NM; return n < 10 ? n.toFixed(2) : n.toFixed(1); };
+function eta(m){ if (!sogF || sogF < 0.4) return '—'; const s = m/sogF, h = Math.floor(s/3600), mi = Math.round(s%3600/60);
+  return h ? h + 'h' + pad(mi,2) : mi + ' min'; }
+function say(t, ms){ const m=$('msg'); m.textContent=t||''; m.hidden=!t; if (t && ms) setTimeout(()=>{ if (m.textContent===t) m.hidden=true; }, ms); }
+
+// ---------- Costa (OpenStreetMap natural=coastline via Overpass)
+let coast = S.get('coast', {bb:null, lines:[]}), coastBusy = false, coastTry = 0, muteUntil = 0, lastBeep = 0;
+function coastNeeds(p){ if (!coast.bb) return true; const [s,w,n,e] = coast.bb;
+  return p.lat < s+0.12 || p.lat > n-0.12 || p.lng < w+0.16 || p.lng > e-0.16; }
+async function coastLoad(p){
+  if (coastBusy || Date.now()-coastTry < 60000) return; coastBusy = true; coastTry = Date.now();
+  const bb = [p.lat-0.3, p.lng-0.4, p.lat+0.3, p.lng+0.4].map(v => +v.toFixed(3));
+  const q = '[out:json][timeout:40];way["natural"="coastline"](' + bb.join(',') + ');out geom;';
+  try {
+    const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    coast = {bb, lines: j.elements.filter(e => e.geometry).map(e => e.geometry.map(g => [+g.lat.toFixed(5), +g.lon.toFixed(5)]))};
+    S.set('coast', coast);
+  } catch(e){ $('coastLab').textContent = 'Costa (dati non scaricati)'; }
+  coastBusy = false;
+}
+function coastDist(p){
+  const kx = Math.cos(p.lat/R2D)*111320, ky = 110574; let best = Infinity, bx = 0, by = 0;
+  for (const ln of coast.lines) for (let i = 1; i < ln.length; i++){
+    const ax=(ln[i-1][1]-p.lng)*kx, ay=(ln[i-1][0]-p.lat)*ky, dx=(ln[i][1]-ln[i-1][1])*kx, dy=(ln[i][0]-ln[i-1][0])*ky, l2=dx*dx+dy*dy;
+    let t = l2 ? -(ax*dx+ay*dy)/l2 : 0; t = t<0?0:t>1?1:t;
+    const x=ax+t*dx, y=ay+t*dy, d=x*x+y*y; if (d < best){ best=d; bx=x; by=y; }
+  }
+  const [s,w,n,e] = coast.bb, edge = Math.min((p.lat-s)*ky, (n-p.lat)*ky, (p.lng-w)*kx, (e-p.lng)*kx);
+  return {d: Math.sqrt(best), b: (Math.atan2(bx, by)*R2D+360)%360, near: L.latLng(p.lat+by/ky, p.lng+bx/kx), edge};
+}
+let actx = null;
+document.addEventListener('pointerdown', () => { if (!actx) try { actx = new (window.AudioContext||window.webkitAudioContext)(); } catch(e){} });
+function beep(){ if (navigator.vibrate) navigator.vibrate([400,200,400]); if (!actx) return;
+  [0, .5].forEach(o => { const os=actx.createOscillator(), g=actx.createGain(); os.frequency.value=940; os.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(.35, actx.currentTime+o); os.start(actx.currentTime+o); os.stop(actx.currentTime+o+.3); }); }
+function coastShow(p){
+  if (coastNeeds(p)) coastLoad(p);
+  const cell = $('coastCell'), v = $('coast');
+  if (!coast.bb || coastNeeds(p) && !coast.lines.length){ v.textContent = '…'; return; }
+  const c = coastDist(p), lim = set.lim*NM, warn = (set.lim-set.warn)*NM;
+  const over = c.d > c.edge;
+  const shown = over ? '>' + (c.edge/NM).toFixed(0) : fmtNm(c.d);
+  v.innerHTML = '<svg id="cArrow" viewBox="0 0 20 20" style="transform:rotate(' + c.b.toFixed(0) + 'deg)"><path d="M10 1 L17 18 L10 13 L3 18 Z" fill="currentColor"/></svg>' + shown + '<small>NM</small>';
+  $('coastSub').textContent = (over ? '' : 'terra ' + deg3(c.b) + ' · ') + 'lim. ' + set.lim;
+  const st = (over || c.d >= lim) ? 'bad' : c.d >= warn ? 'warn' : 'ok';
+  v.className = 'val ' + st;
+  const alarm = st === 'bad' && Date.now() > muteUntil;
+  cell.classList.toggle('alarm', alarm);
+  if (alarm && Date.now()-lastBeep > 15000){ lastBeep = Date.now(); beep(); }
+  if (!over){ if (!coastLine) coastLine = L.polyline([p, c.near], {color:'#ffb020', weight:1.5, dashArray:'3 6', interactive:false}).addTo(map); else coastLine.setLatLngs([p, c.near]); }
+}
+$('coastCell').onclick = $('sMute').onclick = () => { muteUntil = Date.now() + 10*60000; $('coastCell').classList.remove('alarm'); say('Allarme costa silenziato per 10 minuti.', 3000); };
+
+// ---------- Rotta
+let route = S.get('route', []), wIdx = S.get('widx', 0), editing = false, rLine = L.polyline([], {color:'#ffb020', weight:3, interactive:false}).addTo(map), wMarks = [];
+function drawRoute(){
+  wMarks.forEach(m => m.remove()); wMarks = [];
+  route.forEach((w, i) => {
+    const m = L.marker(w, {draggable:true, icon:L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13], html:'<div class="wpt' + (i===wIdx?' act':'') + '">' + (i+1) + '</div>'})}).addTo(map);
+    m.on('dragend', () => { const ll = m.getLatLng(); route[i] = [ll.lat, ll.lng]; saveRoute(); });
+    wMarks.push(m);
+  });
+  rLine.setLatLngs(route); legs(); navInfo();
+}
+function saveRoute(){ S.set('route', route); S.set('widx', wIdx); drawRoute(); }
+function legs(){
+  let tot = 0, prev = last ? last.p : null, rows = '';
+  route.forEach((w, i) => { const p = L.latLng(w);
+    if (prev){ const d = map.distance(prev, p); tot += d; rows += '<tr><td>' + (i===0&&last?'Barca':i) + '→' + (i+1) + '</td><td>' + deg3(brg(prev,p)) + '</td><td>' + fmtNm(d) + '</td><td>' + fmtNm(tot) + '</td><td>' + eta(tot) + '</td></tr>'; }
+    prev = p; });
+  $('legs').innerHTML = rows || '<tr><td colspan="5">Nessun waypoint</td></tr>';
+}
+function navInfo(){
+  if (!route.length || wIdx >= route.length){ $('wpt').textContent = '—'; $('wSub').textContent = route.length ? 'rotta completata' : 'nessuna rotta'; $('wLab').textContent = 'Prossimo WPT'; return; }
+  if (!last){ $('wSub').textContent = 'attesa GPS'; return; }
+  const w = L.latLng(route[wIdx]), d = map.distance(last.p, w);
+  if (d < 50 && wIdx < route.length){ wIdx++; say('Waypoint ' + wIdx + ' raggiunto.', 4000); saveRoute(); return; }
+  $('wLab').textContent = 'WPT ' + (wIdx+1) + ' · ' + deg3(brg(last.p, w));
+  $('wpt').innerHTML = fmtNm(d) + '<small>NM</small>';
+  $('wSub').textContent = 'ETA ' + eta(d);
+}
+map.on('click', e => { if (!editing) return; route.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); saveRoute(); });
+$('bRoute').onclick = () => { editing = true; $('bRoute').classList.add('on'); open('shRoute'); };
+$('rDone').onclick = () => { editing = false; $('bRoute').classList.remove('on'); close(); };
+$('rUndo').onclick = () => { route.pop(); wIdx = Math.min(wIdx, route.length); saveRoute(); };
+$('rClear').onclick = () => { if ($('rClear').dataset.ok){ route = []; wIdx = 0; saveRoute(); delete $('rClear').dataset.ok; $('rClear').textContent = 'Cancella rotta'; }
+  else { $('rClear').dataset.ok = 1; $('rClear').textContent = 'Tocca ancora per confermare'; } };
+
+// ---------- Import / condivisione rotte GPX
+function simplify(pts, tol){ // Douglas-Peucker in metri
+  if (pts.length < 3) return pts; const k = Math.cos(pts[0][0]/R2D)*111320, ky = 110574;
+  const keep = new Array(pts.length).fill(false); keep[0] = keep[pts.length-1] = true;
+  const st = [[0, pts.length-1]];
+  while (st.length){ const [a, b] = st.pop(); let md = 0, mi = -1;
+    const ax = pts[a][1]*k, ay = pts[a][0]*ky, dx = pts[b][1]*k-ax, dy = pts[b][0]*ky-ay, l2 = dx*dx+dy*dy;
+    for (let i = a+1; i < b; i++){ const px = pts[i][1]*k-ax, py = pts[i][0]*ky-ay; let t = l2 ? (px*dx+py*dy)/l2 : 0; t = t<0?0:t>1?1:t;
+      const ex = px-t*dx, ey = py-t*dy, d = Math.hypot(ex, ey); if (d > md){ md = d; mi = i; } }
+    if (md > tol){ keep[mi] = true; st.push([a, mi], [mi, b]); } }
+  return pts.filter((_, i) => keep[i]);
+}
+$('rIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const x = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    const get = tag => [...x.getElementsByTagNameNS('*', tag)].map(n => [+n.getAttribute('lat'), +n.getAttribute('lon')]).filter(p => isFinite(p[0]) && isFinite(p[1]) && (p[0] || p[1]));
+    let pts = get('rtept'), what = 'rotta';
+    if (!pts.length){ pts = get('trkpt'); what = 'traccia'; if (pts.length){ let tol = 25; do { var sp = simplify(pts, tol); tol *= 1.6; } while (sp.length > 40); pts = sp; } }
+    if (!pts.length){ pts = get('wpt'); what = 'waypoint'; }
+    if (!pts.length) return say('Nel file non ho trovato rotte, tracce o waypoint.', 4000);
+    route = pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]); wIdx = 0; saveRoute();
+    follow = false; $('bFollow').classList.remove('on'); map.fitBounds(L.latLngBounds(route), {padding:[60,60]});
+    say('Importata ' + what + ': ' + route.length + ' waypoint.', 4000);
+  } catch(err){ say('File GPX non leggibile.', 4000); }
+};
+$('rShare').onclick = async () => {
+  if (route.length < 1) return say('Nessuna rotta da condividere.', 2500);
+  const name = 'rotta-' + stamp() + '.gpx', text = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Plotter di bordo" xmlns="http://www.topografix.com/GPX/1/1"><rte><name>Rotta ' + stamp() + '</name>' +
+    route.map((w, i) => '<rtept lat="' + w[0] + '" lon="' + w[1] + '"><name>WPT' + (i+1) + '</name></rtept>').join('') + '</rte></gpx>';
+  try { const fl = new File([text], name, {type:'application/gpx+xml'});
+    if (navigator.canShare && navigator.canShare({files:[fl]})){ await navigator.share({files:[fl], title:'Rotta'}); return; } } catch(e){ if (e.name === 'AbortError') return; }
+  dl(name, text, 'application/gpx+xml'); say('Rotta salvata nei download: inviala da lì.', 4000);
+};
+
+// ---------- Uscita di pesca (sessione): traccia, tempo, velocità, catture
+let sess = S.get('sess', null), sessions = S.get('sessions', []);
+let track = sess ? sess.track : [], tLine = L.polyline(track.map(t => [t[0], t[1]]), {color:'#22e4ff', weight:3, opacity:.8, interactive:false}).addTo(map);
+let pastLine = L.polyline([], {color:'#22e4ff', weight:3, opacity:.45, dashArray:'2 6', interactive:false}).addTo(map);
+function lenOf(tr){ let d = 0; for (let i = 1; i < tr.length; i++) d += map.distance([tr[i-1][0], tr[i-1][1]], [tr[i][0], tr[i][1]]); return d; }
+const trackLen = () => lenOf(track);
+const sessMs = s => { const tr = s.track, span = tr.length > 1 ? tr[tr.length-1][2] - tr[0][2] : 0; return Math.max((s.end||Date.now()) - s.start, span); };
+const dur = ms => { const m = Math.round(ms/60000); return Math.floor(m/60) + 'h' + pad(m%60, 2); };
+function sessStore(){ try { localStorage.setItem('pb-sess', JSON.stringify(sess)); localStorage.setItem('pb-sessions', JSON.stringify(sessions)); }
+  catch(e){ say('Memoria del telefono piena: fai un backup e cancella le uscite vecchie.', 6000); } }
+function trackInfo(){
+  $('bTrack').classList.toggle('on', !!sess);
+  $('bTrack').lastChild.textContent = sess ? 'Stop' : 'Uscita';
+  $('trk').textContent = sess ? '● ' + dur(sessMs(sess)) + ' · ' + (trackLen()/NM).toFixed(1) + ' NM' : 'nessuna uscita';
+}
+setInterval(() => { if (sess) trackInfo(); }, 30000);
+function trackAdd(p, t){
+  if (!sess) return; const l = track[track.length-1], kn = sogF ? +(sogF*KN).toFixed(1) : null;
+  if (kn != null && kn > (sess.max||0) && kn < 60) sess.max = kn;
+  if (l && map.distance([l[0], l[1]], p) < 20 && t - l[2] < 60000) return;
+  track.push([+p.lat.toFixed(5), +p.lng.toFixed(5), t, kn]); tLine.addLatLng(p);
+  if (track.length % 5 === 0) sessStore(); trackInfo();
+}
+function sessSummary(s){
+  const cs = catches.filter(c => c.sess === s.id), n = cs.reduce((a,c) => a+(c.n||1), 0), d = s.dist ?? lenOf(s.track), ms = sessMs(s), h = ms/3600000, psn = Object.entries(passes.filter(p => p.sess === s.id && p.end).reduce((m, p) => { const n = TIPI[tp(p)].n; m[n] = (m[n] || 0) + 1; return m; }, {})).map(([k, v]) => k + ' ' + v).join(' · ');
+  const sp = {}; cs.forEach(c => { const k = c.sp || 'non indicata'; sp[k] = (sp[k]||0) + (c.n||1); });
+  return '<table><tbody>' +
+    '<tr><td>Partenza</td><td>' + new Date(s.start).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + '</td></tr>' +
+    '<tr><td>Durata</td><td>' + dur(ms) + '</td></tr>' +
+    '<tr><td>Percorso</td><td>' + fmtNm(d) + ' NM</td></tr>' +
+    '<tr><td>Velocità media / max</td><td>' + (h > 0 ? (d/NM/h).toFixed(1) : '—') + ' / ' + (s.max ?? '—') + ' kn</td></tr>' +
+    (psn ? '<tr><td>Attività</td><td>' + psn + '</td></tr>' : '') +
+    '<tr><td>Pesci</td><td>' + n + (h > 0 && n ? ' (' + (n/h).toFixed(1) + '/ora)' : '') + '</td></tr>' +
+    Object.entries(sp).map(([k,v]) => '<tr><td>· ' + esc(k) + '</td><td>' + v + '</td></tr>').join('') + '</tbody></table>';
+}
+$('bTrack').onclick = () => {
+  if (!sess){
+    sess = {id: 's' + Date.now().toString(36), start: Date.now(), track: [], max: 0}; track = sess.track; tLine.setLatLngs([]); pastLine.setLatLngs([]);
+    if (last) trackAdd(last.p, Date.now()); sessStore(); trackInfo(); say('Uscita avviata: registro rotta, tempo e catture. Buona pesca!', 3500); return;
+  }
+  $('sumTitle').textContent = 'Uscita in corso'; $('sumBody').innerHTML = sessSummary(sess); obsShow(sess); open('shSum');
+};
+$('sumEnd').onclick = () => {
+  if (pact) endPass(true);
+  sess.end = Date.now(); sess.dist = Math.round(trackLen()); sessions.push(sess);
+  const done = sess; sess = null; track = []; tLine.setLatLngs([]); pastLine.setLatLngs(done.track.map(t => [t[0], t[1]]));
+  sessStore(); trackInfo(); $('sumBody').innerHTML = sessSummary(done); obsShow(done); $('sumEnd').hidden = true; $('sumGo').hidden = true; $('sumTitle').textContent = 'Uscita chiusa';
+};
+$('sumGo').onclick = () => close();
+const OBS = [['acqua','Colore acqua',['Limpida','Verde','Torbida','Marrone','Lattiginosa']],
+  ['mare','Mare',['Calmo','Poco mosso','Mosso','Onda lunga']],
+  ['corr','Corrente',['Assente','Debole','Forte']],
+  ['vita','Vita in superficie',['Niente','Gabbiani in caccia','Mangianze']],
+  ['eco','Ecoscandaglio',['Vuoto','Pesce sparso','Banchi']],
+  ['esca','Esca usata',['Artificiale','Vivo','Morto','Pastura']]];
+let shownSess = null;
+function obsShow(s){ shownSess = s; const o = s.obs || {};
+  $('obs').innerHTML = OBS.map(([k, t, vs]) => '<h3>' + t + '</h3><div class="chips">' + vs.map(v => '<button class="chip' + (o[k] === v ? ' on' : '') + '" data-k="' + k + '" data-v="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div>').join(''); }
+$('obs').onclick = e => { const b = e.target.closest('.chip'); if (!b || !shownSess) return;
+  const o = shownSess.obs = shownSess.obs || {}; o[b.dataset.k] = o[b.dataset.k] === b.dataset.v ? undefined : b.dataset.v; sessStore(); obsShow(shownSess); };
+function sessList(){
+  if (!sessions.length) return '<div class="note">Nessuna uscita chiusa.</div>';
+  return '<table><thead><tr><th>Uscita</th><th>Durata</th><th>NM</th><th>Pesci</th><th></th></tr></thead><tbody>' +
+    sessions.slice().reverse().map(s => { const n = catches.filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
+      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button></td></tr>'; }).join('') + '</tbody></table>';
+}
+$('sessBox').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const s = sessions.find(x => x.id === (b.dataset.show || b.dataset.gpx)); if (!s) return;
+  if (b.dataset.gpx) return gpx(s);
+  pastLine.setLatLngs(s.track.map(t => [t[0], t[1]])); if (s.track.length > 1){ follow = false; $('bFollow').classList.remove('on'); map.fitBounds(pastLine.getBounds(), {padding:[40,40]}); }
+  $('sumTitle').textContent = 'Uscita'; $('sumBody').innerHTML = sessSummary(s); obsShow(s); $('sumEnd').hidden = true; $('sumGo').hidden = true; open('shSum');
+});
+$('xClrT').onclick = () => { if ($('xClrT').dataset.ok){ sessions = []; pastLine.setLatLngs([]); sessStore(); delete $('xClrT').dataset.ok; $('xClrT').textContent = 'Cancella uscite'; menuInfo(); }
+  else { $('xClrT').dataset.ok = 1; $('xClrT').textContent = 'Tocca ancora: cancella tutte le uscite'; } };
+
+// ---------- Scarroccio: passate di deriva
+let passes = S.get('passes', []), pact = S.get('pact', null);
+const pLayer = L.layerGroup().addTo(map);
+const pCur = L.polyline([], {color:'#7dff6b', weight:4, interactive:false}).addTo(map);
+const pPrev = L.polyline([], {color:'#ffd54a', weight:3, dashArray:'8 6', interactive:false}).addTo(map);
+const pToStart = L.polyline([], {color:'#ffd54a', weight:1.5, dashArray:'2 6', interactive:false}).addTo(map);
+const pLen = pts => { let d = 0; for (let i = 1; i < pts.length; i++) d += map.distance([pts[i-1][0], pts[i-1][1]], [pts[i][0], pts[i][1]]); return d; };
+const ll = q => [q[0], q[1]];
+const dirOf = pts => { if (pts.length < 2) return null; const a = L.latLng(pts[0][0], pts[0][1]), b = L.latLng(pts[pts.length-1][0], pts[pts.length-1][1]); return map.distance(a, b) >= 30 ? brg(a, b) : null; };
+const passFish = p => catches.filter(c => c.pass === p.id).reduce((a, c) => a + (c.n || 1), 0);
+const fm = m => m < 900 ? Math.round(m) + ' m' : (m/NM).toFixed(2) + ' NM';
+const TIPI = {scarroccio:{n:'Scarroccio', c:'#7dff6b', ref:true, lab:'Deriva'}, traina:{n:'Traina', c:'#4db8ff', ref:true, lab:'Velocità'}, spinning:{n:'Spinning', c:'#c58bff', ref:false, lab:'Velocità'}, bolentino:{n:'Bolentino', c:'#ffb020', ref:false, lab:'Velocità'}};
+const tp = p => p.tipo || 'scarroccio';
+let refOff = false;
+const prevRef = () => { const p = passes.slice().reverse().find(q => TIPI[tp(q)].ref); return p && p.end && p.pts.length > 1 && Date.now() - p.end < 4*3600000 ? p : null; };
+const activeRef = () => pact ? (passes.find(q => q.id === pact.refId) || null) : (refOff ? null : prevRef());
+function pSave(){ S.set('passes', passes); S.set('pact', pact); }
+function xtrack(p, pts){ // distanza (m) dalla linea e lato rispetto al verso di marcia
+  const k = Math.cos(p.lat/R2D)*111320, ky = 110574; let best = Infinity, side = 0;
+  for (let i = 1; i < pts.length; i++){
+    const ax = (pts[i-1][1]-p.lng)*k, ay = (pts[i-1][0]-p.lat)*ky, dx = (pts[i][1]-pts[i-1][1])*k, dy = (pts[i][0]-pts[i-1][0])*ky, l2 = dx*dx+dy*dy;
+    let t = l2 ? -(ax*dx+ay*dy)/l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(ax+t*dx, ay+t*dy); if (d < best){ best = d; side = dx*(-ay) - dy*(-ax); }
+  }
+  return {d:best, left:side > 0};
+}
+function passDraw(){
+  pLayer.clearLayers(); const ref = activeRef(), now = Date.now();
+  passes.forEach(p => { if (p === ref || !p.end || Math.abs(now - p.end) > 12*3600000) return;
+    L.polyline(p.pts.map(ll), {color:'#ffd54a', weight:2, opacity:.3, interactive:false}).addTo(pLayer); });
+  pPrev.setLatLngs(ref ? ref.pts.map(ll) : []);
+  const mk = (q, no, col) => L.marker(ll(q), {icon:L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], html:'<div class="pst" style="background:' + col + '">' + no + '</div>'}), interactive:false, zIndexOffset:500}).addTo(pLayer);
+  if (ref) mk(ref.pts[0], ref.no, TIPI[tp(ref)].c);
+  if (pact) mk(pact.pts[0], pact.no, TIPI[tp(pact)].c);
+}
+function passUI(){ $('bPass').classList.toggle('on', !!pact); $('bPass').lastChild.textContent = pact ? 'Fine' : 'Attività'; }
+function passInit(){ if (pact){ pCur.setStyle({color:TIPI[tp(pact)].c}); pCur.setLatLngs(pact.pts.map(ll)); } passDraw(); passUI(); }
+function passAdd(p, t){
+  if (!pact) return; const l = pact.pts[pact.pts.length-1], kn = sogF ? sogF*KN : 0;
+  if (kn > pact.max && kn < 60) pact.max = +kn.toFixed(1);
+  if (map.distance([l[0], l[1]], p) < 8 && t - l[2] < 20000) return;
+  pact.pts.push([+p.lat.toFixed(5), +p.lng.toFixed(5), t]); pCur.addLatLng(p);
+  if (pact.pts.length % 5 === 0) pSave();
+}
+function curDir(){
+  const pts = pact.pts, n = pts.length; if (n < 2) return cogF;
+  let j = n-1; while (j > 0 && last.t - pts[j][2] < 45000) j--;
+  const a = L.latLng(pts[j][0], pts[j][1]);
+  return map.distance(a, last.p) >= 12 ? brg(a, last.p) : (dirOf(pts) ?? cogF);
+}
+function endPass(quiet){
+  refOff = false;
+  const t = last ? last.t : Date.now();
+  if (pact.pts.length < 2){ pact = null; pCur.setLatLngs([]); pSave(); passDraw(); passUI(); driftInfo(); if (!quiet) say('Passata troppo corta: scartata.', 2500); return; }
+  pact.end = t; pact.dist = Math.round(pLen(pact.pts));
+  const p = pact; passes.push(p); pact = null; pCur.setLatLngs([]); pSave(); passDraw(); passUI(); driftInfo();
+  if (!quiet){ const h = (p.end - p.start)/3600000;
+    say('Attività ' + TIPI[tp(p)].n + ' ' + p.no + ': ' + fmtNm(p.dist) + ' NM in ' + dur(p.end - p.start) + ', velocità media ' + (h > 0 ? (p.dist/NM/h).toFixed(1) : '—') + ' kn, ' + passFish(p) + ' pesci.', 7000); }
+}
+function startPass(tipo){
+  if (!last) return say('Aspetto il GPS per segnare la partenza.', 3000);
+  const T = TIPI[tipo], sid = sess ? sess.id : null, day = ymd(new Date(last.t)), pr = (refOff || !T.ref) ? null : prevRef(),
+        same = pr && tp(pr) === tipo, near = same && map.distance(last.p, ll(pr.pts[0])) < 300; refOff = false;
+  pact = {id:'p' + Date.now().toString(36), tipo, start:last.t, sess:sid, max:0, refId: near ? pr.id : null,
+          no: passes.filter(x => tp(x) === tipo && x.sess === sid && (sid || ymd(new Date(x.start)) === day)).length + 1,
+          pts:[[+last.p.lat.toFixed(5), +last.p.lng.toFixed(5), last.t]]};
+  pCur.setStyle({color:T.c}); pCur.setLatLngs([last.p]); pSave(); passDraw(); passUI(); driftInfo();
+  if (navigator.vibrate) navigator.vibrate(100);
+  say('Attività ' + T.n + ' ' + pact.no + ' avviata' + (near ? ': confronto con la n. ' + pr.no + '.' : same ? ': zona nuova, senza confronto.' : '.'), 3500);
+}
+$('bPass').onclick = () => { if (pact) return endPass(); if (!last) return say('Aspetto il GPS per segnare la partenza.', 3000); open('shAct'); };
+$('shAct').addEventListener('click', e => { const b = e.target.closest('[data-tipo]'); if (!b) return; close(); startPass(b.dataset.tipo); });
+function driftInfo(){
+  const el = $('driftCell'), ref = activeRef();
+  if ((!pact && !ref) || !last){ el.hidden = true; pToStart.setLatLngs([]); return; }
+  const box = (lab, val, cls, sub) => '<div><div class="lab">' + lab + '</div><div class="val ' + (cls || '') + '">' + val + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
+  if (pact){
+    pToStart.setLatLngs([]);
+    const tipo = tp(pact), T = TIPI[tipo], kn = sogF != null ? (sogF*KN).toFixed(1) : '—', dir = curDir(), rd = ref ? dirOf(ref.pts) : null;
+    const c1 = box(T.n + ' ' + pact.no, fmtNm(pLen(pact.pts)) + '<small>NM</small>', '', dur(last.t - pact.start));
+    const c2 = box(T.lab, kn + '<small>kn</small>', '', dir != null ? '→ ' + deg3(dir) : '');
+    let c3, c4;
+    if (tipo === 'spinning' || tipo === 'bolentino'){
+      const dv = map.distance(last.p, ll(pact.pts[0]));
+      c3 = box('Pesci', passFish(pact), '', 'in questa attività');
+      c4 = tipo === 'bolentino' ? box('Dal punto', fm(dv), dv < 30 ? 'ok' : dv < 60 ? 'warn' : 'bad', 'di ancoraggio') : box('Dal via', fm(dv));
+    } else {
+      if (ref && dir != null && rd != null){
+        const dd = ((dir - rd + 540) % 360) - 180, a = Math.abs(dd);
+        c3 = box('Δ rotta', (dd > 0 ? '+' : '') + Math.round(dd) + '°', a < 10 ? 'ok' : a < 25 ? 'warn' : 'bad', 'vs n. ' + ref.no);
+      } else c3 = box('Direzione', dir != null ? deg3(dir) : '—');
+      if (ref){ const x = xtrack(last.p, ref.pts); c4 = box('Dalla linea', fm(x.d), x.d < 50 ? 'ok' : x.d < 150 ? 'warn' : 'bad', x.left ? 'a sinistra' : 'a destra'); }
+      else c4 = box('Dal via', fm(map.distance(last.p, ll(pact.pts[0]))));
+    }
+    el.innerHTML = c1 + c2 + c3 + c4; el.hidden = false; return;
+  }
+  const st = ref.pts[0], d = map.distance(last.p, ll(st)), T = TIPI[tp(ref)];
+  if (d > 5*NM){ el.hidden = true; pToStart.setLatLngs([]); return; }
+  const rd = dirOf(ref.pts);
+  pToStart.setLatLngs([last.p, ll(st)]);
+  el.innerHTML = box(T.n + ' ' + ref.no, fmtNm(ref.dist) + '<small>NM</small>', '', 'durata ' + dur(ref.end - ref.start)) + box('Al via', fm(d), d < 50 ? 'ok' : '') + box('Rotta al via', deg3(brg(last.p, L.latLng(st[0], st[1])))) + box(tp(ref) === 'scarroccio' ? 'Deriva verso' : 'Rotta verso', rd != null ? deg3(rd) : '—');
+  el.innerHTML += '<button class="dx" data-dx aria-label="Nascondi riferimento">×</button>';
+  el.hidden = false;
+}
+$('driftCell').addEventListener('click', e => { if (!e.target.closest('[data-dx]')) return; refOff = true; passDraw(); driftInfo(); say('Riferimento nascosto: la prossima attività parte libera.', 3000); });
+
+// ---------- Catture
+const SPECIE = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Gallinella','Tonno','Palamita','Serra','Spigola','Orata','Leccia','Sarago','Mormora','Seppia','Calamaro','Mazzola','Altro'];
+const TECNICHE = ['Traina','Spinning','Bolentino','Scarroccio','Jigging','Eging','Light game','Vertical','Altro'];
+const MOON = ['Luna nuova','Crescente','Primo quarto','Gibbosa cresc.','Luna piena','Gibbosa cal.','Ultimo quarto','Calante'];
+const moonIdx = t => { const a = ((t/86400000 + 2440587.5 - 2451550.1)/29.530588853) % 1; return Math.round((a<0?a+1:a)*8) % 8; };
+let catches = S.get('catches', []), fMarks = {}, cur = null;
+const chipRow = (el, list, key) => { el.innerHTML = list.map(s => '<button class="chip" data-v="' + esc(s) + '">' + esc(s) + '</button>').join('');
+  el.onclick = e => { const b = e.target.closest('.chip'); if (!b || !cur) return; cur[key] = cur[key] === b.dataset.v ? '' : b.dataset.v; paintChips(); saveC(); }; };
+chipRow($('fSp'), SPECIE, 'sp'); chipRow($('fTec'), TECNICHE, 'tec');
+function paintChips(){ [['fSp','sp'],['fTec','tec']].forEach(([id,k]) => $(id).querySelectorAll('.chip').forEach(b => b.classList.toggle('on', cur && cur[k] === b.dataset.v))); }
+function saveC(){ S.set('catches', catches); }
+function wxText(c){ const w = c.w; if (!w) return 'Meteo: da recuperare appena c\'è rete';
+  return 'Vento ' + w.wind + ' kn da ' + deg3(w.dir) + ' · ' + w.press + ' hPa · aria ' + w.temp + '°C' + (w.sst!=null ? ' · acqua ' + w.sst + '°C' : '') + (w.wave!=null ? ' · onda ' + w.wave + ' m' : ''); }
+function fishMark(c){
+  if (fMarks[c.id]) fMarks[c.id].remove();
+  const m = L.marker([c.lat, c.lng], {icon:L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,26], html:'<div class="fishm"></div>'})}).addTo(map);
+  m.on('click', () => editCatch(c.id)); fMarks[c.id] = m;
+}
+function editCatch(id){
+  cur = catches.find(c => c.id === id); if (!cur) return;
+  const d = new Date(cur.t);
+  $('fWhen').textContent = d.toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + ' · ' + dm(cur.lat,true) + ' ' + dm(cur.lng,false) + ' · ' + MOON[cur.moon] + ' · ' + wxText(cur);
+  $('fN').value = cur.n; $('fKg').value = cur.kg; $('fDep').value = cur.depth; $('fNote').value = cur.note;
+  paintChips(); open('shFish');
+}
+['fN','fKg','fDep','fNote'].forEach(id => $(id).addEventListener('input', () => { if (!cur) return;
+  cur.n = Math.max(1, +$('fN').value || 1); cur.kg = $('fKg').value; cur.depth = $('fDep').value; cur.note = $('fNote').value; saveC(); }));
+function snapNow(){
+  if (!last) return null; const t = Date.now();
+  return {t, lat:+last.p.lat.toFixed(6), lng:+last.p.lng.toFixed(6), sog: sogF ? +(sogF*KN).toFixed(1) : null, sid: sess ? sess.id : null, pid: pact ? pact.id : null,
+          tec: pact ? TIPI[tp(pact)].n : S.get('lastTec', '')};
+}
+function makeCatch(sn, sp, n){
+  const c = {id: sn.t.toString(36), t:sn.t, lat:sn.lat, lng:sn.lng, sog:sn.sog, sp:sp || '', tec:sn.tec, n:n || 1, kg:'', depth:'', note:'', moon: moonIdx(sn.t), w:null, sess:sn.sid, pass:sn.pid};
+  while (catches.some(x => x.id === c.id)) c.id += 'x';
+  catches.push(c); saveC(); fishMark(c); getWx(c); trackInfo();
+  if (navigator.vibrate) navigator.vibrate(120);
+  return c;
+}
+
+// ---------- Ruota rapida delle specie (tocca Pesce, trascina, molla)
+const RUOTA = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Gallinella','Tonno','Palamita','Serra'];
+const SLOTS = [3, 4, 2, 5, 1, 6, 0];   // la più pescata sta a sinistra del pollice, le altre a ventaglio
+function ruotaSpecie(){
+  const pool = RUOTA.concat(SPECIE.filter(x => !RUOTA.includes(x) && x !== 'Altro')), d0 = ymd(new Date()), sc = {}, oggi = {};
+  pool.forEach((x, i) => { sc[x] = -(i < RUOTA.length ? i : 100 + i); oggi[x] = 0; });
+  catches.forEach(c => { if (!(c.sp in sc)) return; const q = c.n || 1, isToday = ymd(new Date(c.t)) === d0; sc[c.sp] += q * (isToday ? 1000 : 1); if (isToday) oggi[c.sp] += q; });
+  return pool.sort((a, b) => sc[b] - sc[a]).slice(0, 7).map(x => ({name:x, today:oggi[x]}));
+}
+const fb = $('bFish'), wheel = $('wheel'), SVGNS = 'http://www.w3.org/2000/svg';
+let fw = null, qSn = null, qSp = '';
+function wSlot(e){
+  const vx = e.clientX - fw.bx, vy = e.clientY - fw.by, d = Math.hypot(vx, vy);
+  if (d < 34 || d > fw.R + 90) return -1;
+  if (vx > 0) return vy >= 0 ? 0 : 7;
+  const a = (Math.atan2(vy, vx)*R2D + 360) % 360;
+  return Math.max(0, Math.min(7, Math.floor((a - 90)/22.5)));
+}
+function wDraw(){
+  if (fw.shown) return; fw.shown = true;
+  const R = fw.R, r0 = 34, P = (r, a) => (fw.bx + r*Math.cos(a/R2D)).toFixed(1) + ' ' + (fw.by + r*Math.sin(a/R2D)).toFixed(1);
+  const slots = new Array(8).fill(null); fw.list.forEach((x, i) => slots[SLOTS[i]] = x); slots[7] = {name:'Altre…', other:true};
+  fw.slots = slots; fw.els = [];
+  let h = '<rect class="bk" x="0" y="0" width="100%" height="100%"/>';
+  slots.forEach((x, i) => {
+    if (!x) return; const a1 = 90 + 22.5*i, a2 = a1 + 22.5, am = a1 + 11.25, rm = (r0 + R)/2, tx = fw.bx + rm*Math.cos(am/R2D), ty = fw.by + rm*Math.sin(am/R2D);
+    h += '<g class="sec" data-i="' + i + '"><path d="M' + P(r0, a1) + ' L' + P(R, a1) + ' A' + R + ' ' + R + ' 0 0 1 ' + P(R, a2) + ' L' + P(r0, a2) + ' A' + r0 + ' ' + r0 + ' 0 0 0 ' + P(r0, a1) + ' Z"/>' +
+         '<text transform="translate(' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ') rotate(' + (am + 180).toFixed(1) + ')" text-anchor="middle" dominant-baseline="central">' + esc(x.name) + (x.today ? '<tspan class="n" dx="6">' + x.today + '</tspan>' : '') + '</text></g>';
+  });
+  h += '<circle class="c" cx="' + fw.bx + '" cy="' + fw.by + '" r="' + r0 + '"/>';
+  wheel.setAttribute('viewBox', '0 0 ' + innerWidth + ' ' + innerHeight); wheel.innerHTML = h; wheel.hidden = false;
+}
+function wSel(i){
+  if (!fw || fw.sel === i) return; fw.sel = i;
+  wheel.querySelectorAll('.sec').forEach(g => g.classList.toggle('sel', +g.dataset.i === i));
+  if (i >= 0 && navigator.vibrate) navigator.vibrate(8);
+}
+function wClose(){ if (fw && fw.timer) clearTimeout(fw.timer); wheel.hidden = true; wheel.innerHTML = ''; fw = null; }
+fb.addEventListener('contextmenu', e => e.preventDefault());
+fb.addEventListener('pointerdown', e => {
+  if (fw) return; const sn = snapNow(); if (!sn) return say('Aspetto il GPS per segnare la cattura.', 3000);
+  e.preventDefault(); try { fb.setPointerCapture(e.pointerId); } catch(err){}
+  const br = fb.getBoundingClientRect(), bx = br.left + br.width/2, by = br.top + br.height/2, top = document.querySelector('.hud').getBoundingClientRect().bottom;
+  const R = Math.max(80, Math.min(150, by - top - 8, innerHeight - by - 8, bx - 8));
+  fw = {sn, bx, by, R, list: ruotaSpecie(), sel: -1, shown: false, x0: e.clientX, y0: e.clientY, timer: setTimeout(() => { if (fw) wDraw(); }, 130)};
+});
+fb.addEventListener('pointermove', e => {
+  if (!fw) return; if (!fw.shown && Math.hypot(e.clientX - fw.x0, e.clientY - fw.y0) > 14) wDraw();
+  if (fw.shown) wSel(wSlot(e));
+});
+fb.addEventListener('pointercancel', wClose);
+fb.addEventListener('pointerup', e => {
+  if (!fw) return; const sn = fw.sn, slot = fw.shown ? wSlot(e) : -1, x = slot >= 0 ? fw.slots[slot] : null, moved = Math.hypot(e.clientX - fw.x0, e.clientY - fw.y0) > 14;
+  wClose();
+  if (x && !x.other){ qSn = sn; qSp = x.name; $('qSp').textContent = x.name; $('qN').value = 1; open('shQty'); return; }
+  if ((x && x.other) || !moved){ const c = makeCatch(sn, '', 1); editCatch(c.id); }   // tocco semplice o "Altre…": scheda completa
+});
+$('qMinus').onclick = () => { $('qN').value = Math.max(1, (+$('qN').value || 1) - 1); };
+$('qPlus').onclick = () => { $('qN').value = (+$('qN').value || 0) + 1; };
+function qAdd(det){
+  if (!qSn) return; const n = Math.max(1, Math.round(+$('qN').value || 1)), c = makeCatch(qSn, qSp, n); qSn = null; close();
+  if (det) editCatch(c.id); else say(n + ' × ' + c.sp + ' salvato.', 2500);
+}
+$('qOk').onclick = () => qAdd(false); $('qDet').onclick = () => qAdd(true);
+$('qN').addEventListener('keydown', e => { if (e.key === 'Enter') qAdd(false); });
+$('fSave').onclick = () => { if (cur && cur.tec) S.set('lastTec', cur.tec); close(); };
+$('fDel').onclick = () => { if (!cur) return; if (!$('fDel').dataset.ok){ $('fDel').dataset.ok = 1; $('fDel').textContent = 'Conferma'; return; }
+  delete $('fDel').dataset.ok; $('fDel').textContent = 'Elimina';
+  catches = catches.filter(c => c !== cur); fMarks[cur.id]?.remove(); saveC(); cur = null; close(); };
+
+// meteo e mare all'ora della cattura (Open-Meteo, gratuito)
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1,2) + '-' + pad(d.getDate(),2);
+async function getWx(c){
+  const d = new Date(c.t), day = ymd(d), q = 'latitude=' + c.lat + '&longitude=' + c.lng + '&timezone=auto&start_date=' + day + '&end_date=' + day;
+  try {
+    const a = await (await fetch('https://api.open-meteo.com/v1/forecast?' + q + '&hourly=temperature_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover&wind_speed_unit=kn')).json();
+    const h = a.hourly.time.findIndex(x => +x.slice(11,13) === d.getHours()); if (h < 0) return;
+    const w = {wind: Math.round(a.hourly.wind_speed_10m[h]), gust: Math.round(a.hourly.wind_gusts_10m[h]), dir: a.hourly.wind_direction_10m[h],
+               press: Math.round(a.hourly.pressure_msl[h]), temp: Math.round(a.hourly.temperature_2m[h]), cloud: a.hourly.cloud_cover[h], wave:null, sst:null};
+    const p0 = a.hourly.pressure_msl[Math.max(0, h-3)]; w.ptrend = +(a.hourly.pressure_msl[h] - p0).toFixed(1);
+    try { const m = await (await fetch('https://marine-api.open-meteo.com/v1/marine?' + q + '&hourly=wave_height,sea_surface_temperature')).json();
+      const k = m.hourly.time.findIndex(x => +x.slice(11,13) === d.getHours());
+      if (k >= 0){ w.wave = m.hourly.wave_height[k]; w.sst = m.hourly.sea_surface_temperature[k] != null ? Math.round(m.hourly.sea_surface_temperature[k]*10)/10 : null; } } catch(e){}
+    c.w = w; saveC(); if (cur === c && !$('shFish').hidden) editCatch(c.id);
+  } catch(e){}
+}
+const wxRetry = () => catches.filter(c => !c.w && Date.now()-c.t > 0 && Date.now()-c.t < 80*86400000).forEach(getWx);
+
+// ---------- Analisi
+function analysis(){
+  const n = catches.reduce((s, c) => s + (c.n||1), 0);
+  if (!catches.length){ $('ana').innerHTML = '<div class="note">Ancora nessuna cattura. Usa il tasto Pesce quando abbocca: posizione, ora, luna e meteo si salvano da soli.</div>'; return; }
+  const band = (v, cuts, labels) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return labels[i]; return labels[labels.length-1]; };
+  const groups = [
+    ['Per specie', c => c.sp || 'Non indicata'],
+    ['Per tecnica', c => c.tec || 'Non indicata'],
+    ['Fase lunare', c => MOON[c.moon]],
+    ['Fascia oraria', c => band(new Date(c.t).getHours(), [6,12,18], ['Notte 0–6','Mattina 6–12','Pomeriggio 12–18','Sera 18–24'])],
+    ['Vento', c => c.w ? band(c.w.wind, [5,10,15], ['Calmo <5 kn','5–10 kn','10–15 kn','>15 kn']) : null],
+    ['Pressione', c => c.w ? band(c.w.press, [1010,1020], ['Bassa <1010','Media 1010–1020','Alta >1020']) : null],
+    ['Pressione nelle 3 ore prima', c => c.w && c.w.ptrend != null ? band(c.w.ptrend, [-1,1], ['In calo','Stabile','In salita']) : null],
+    ['Acqua', c => c.w && c.w.sst != null ? band(c.w.sst, [14,18,22], ['<14°C','14–18°C','18–22°C','>22°C']) : null],
+  ];
+  const hrs = sessions.reduce((a,s) => a + sessMs(s)/3600000, 0);
+  let h = '<div class="note">' + n + ' pesci in ' + catches.length + ' catture' + (hrs > 0 ? ', ' + sessions.length + ' uscite, ' + hrs.toFixed(1) + ' ore in mare (' + (catches.filter(c => sessions.some(s => s.id === c.sess)).reduce((a,c) => a+(c.n||1), 0)/hrs).toFixed(1) + ' pesci/ora)' : '') + '. Con pochi dati le differenze possono essere solo caso.</div>';
+  for (const [title, fn] of groups){
+    const m = {}; catches.forEach(c => { const k = fn(c); if (k) m[k] = (m[k]||0) + (c.n||1); });
+    const rows = Object.entries(m).sort((a,b) => b[1]-a[1]); if (!rows.length) continue;
+    const max = rows[0][1];
+    h += '<h3>' + title + '</h3><div class="grp">' + rows.map(([k,v]) => '<span>' + esc(k) + '</span><span><b style="width:' + (100*v/max).toFixed(0) + '%"></b></span><span>' + v + '</span>').join('') + '</div>';
+  }
+  const done = sessions.filter(s => s.obs && Object.values(s.obs).some(Boolean));
+  if (done.length){
+    h += '<h3 style="margin-top:22px">Condizioni osservate</h3><div class="note">Pesci all\'ora per condizione, tra parentesi quante uscite. Conta il tempo in mare, non solo le catture.</div>';
+    for (const [k, title] of OBS){
+      const m = {}; done.forEach(s => { const v = s.obs[k]; if (!v) return; const n = catches.filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
+        const e = m[v] = m[v] || {n:0, h:0, u:0}; e.n += n; e.h += sessMs(s)/3600000; e.u++; });
+      const rows = Object.entries(m).map(([v, e]) => [v, e.h > 0 ? e.n/e.h : 0, e.u]).sort((a,b) => b[1]-a[1]); if (!rows.length) continue;
+      const max = Math.max(rows[0][1], 0.01);
+      h += '<h3>' + title + '</h3><div class="grp">' + rows.map(([v, r, u]) => '<span>' + esc(v) + ' (' + u + ')</span><span><b style="width:' + Math.max(2, 100*r/max).toFixed(0) + '%"></b></span><span>' + r.toFixed(1) + '/h</span>').join('') + '</div>';
+    }
+  }
+  const ps = passes.filter(p => p.end), hrsOf = p => (p.end-p.start)/3600000;
+  if (ps.length){
+    const OCT = ['N','NE','E','SE','S','SO','O','NO'];
+    const pg = (title, list, fn) => { const m = {};
+      list.forEach(p => { const k = fn(p); if (!k) return; const e = m[k] = m[k] || {n:0, h:0, u:0}; e.n += passFish(p); e.h += hrsOf(p); e.u++; });
+      const rows = Object.entries(m).filter(([, e]) => e.h > 0).map(([k, e]) => [k, e.n/e.h, e.u]).sort((a, b) => b[1]-a[1]); if (!rows.length) return '';
+      const max = Math.max(rows[0][1], 0.01);
+      return '<h3>' + title + '</h3><div class="grp">' + rows.map(([k, r, u]) => '<span>' + esc(k) + ' (' + u + ')</span><span><b style="width:' + Math.max(2, 100*r/max).toFixed(0) + '%"></b></span><span>' + r.toFixed(1) + '/h</span>').join('') + '</div>'; };
+    h += '<h3 style="margin-top:22px">Attività</h3><div class="note">' + ps.length + ' attività, ' + ps.reduce((a, p) => a + hrsOf(p), 0).toFixed(1) + ' ore. Pesci all\'ora, tra parentesi quante attività.</div>';
+    h += pg('Per tipo', ps, p => TIPI[tp(p)].n);
+    for (const k of ['scarroccio', 'traina']){
+      const l = ps.filter(p => tp(p) === k); if (!l.length) continue;
+      h += pg('Direzione · ' + TIPI[k].n, l, p => { const d = dirOf(p.pts); return d == null ? null : OCT[Math.round(d/45) % 8]; });
+      h += pg('Velocità · ' + TIPI[k].n, l, p => { const hh = hrsOf(p), kn = hh > 0 ? p.dist/NM/hh : 0;
+        return k === 'scarroccio' ? (kn < 0.5 ? '<0.5 kn' : kn < 1 ? '0.5–1 kn' : kn < 2 ? '1–2 kn' : '>2 kn') : (kn < 2 ? '<2 kn' : kn < 3 ? '2–3 kn' : kn < 4 ? '3–4 kn' : '>4 kn'); });
+    }
+    const best = ps.slice().sort((a, b) => passFish(b) - passFish(a)).slice(0, 5).filter(p => passFish(p) > 0);
+    if (best.length) h += '<h3>Le migliori</h3><div class="scroll"><table><thead><tr><th>Attività</th><th>Dir</th><th>kn</th><th>Pesci</th></tr></thead><tbody>' + best.map(p => { const d = dirOf(p.pts), hh = hrsOf(p);
+      return '<tr><td>' + new Date(p.start).toLocaleDateString('it-IT', {day:'numeric', month:'short'}) + ' ' + TIPI[tp(p)].n + ' ' + p.no + '</td><td>' + (d == null ? '—' : deg3(d)) + '</td><td>' + (hh > 0 ? (p.dist/NM/hh).toFixed(1) : '—') + '</td><td>' + passFish(p) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+  $('ana').innerHTML = h;
+}
+
+// ---------- Export / backup
+function dl(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+const stamp = () => ymd(new Date());
+function gpx(one){
+  const list = one ? [one] : sessions.concat(sess ? [sess] : []); if (!list.length) return say('Nessuna uscita registrata.', 2500);
+  const ids = new Set(list.map(s => s.id)), cs = catches.filter(c => one ? c.sess === one.id : true);
+  dl((one ? 'uscita-' + ymd(new Date(one.start)) : 'uscite-' + stamp()) + '.gpx', '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Plotter di bordo" xmlns="http://www.topografix.com/GPX/1/1">' +
+    cs.map(c => '<wpt lat="' + c.lat + '" lon="' + c.lng + '"><time>' + new Date(c.t).toISOString() + '</time><name>' + esc((c.sp||'Cattura') + ' x' + c.n) + '</name></wpt>').join('') +
+    list.map(s => '<trk><name>Uscita ' + new Date(s.start).toLocaleString('it-IT') + '</name><trkseg>' + s.track.map(t => '<trkpt lat="' + t[0] + '" lon="' + t[1] + '"><time>' + new Date(t[2]).toISOString() + '</time></trkpt>').join('') + '</trkseg></trk>').join('') + '</gpx>', 'application/gpx+xml');
+}
+$('xGpx').onclick = () => gpx(null);
+$('xCsv').onclick = () => { if (!catches.length) return say('Nessuna cattura.', 2500);
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['data','ora','lat','lon','specie','tecnica','pezzi','kg','fondale_m','note','luna','vento_kn','raffica_kn','dir_vento','pressione_hPa','trend_p_3h','aria_C','acqua_C','onda_m','nuvole_%','sog_kn'];
+  const rows = catches.map(c => { const d = new Date(c.t), w = c.w || {};
+    return [ymd(d), pad(d.getHours(),2)+':'+pad(d.getMinutes(),2), c.lat, c.lng, c.sp, c.tec, c.n, c.kg, c.depth, c.note, MOON[c.moon], w.wind, w.gust, w.dir, w.press, w.ptrend, w.temp, w.sst, w.wave, w.cloud, c.sog].map(q).join(';'); });
+  dl('catture-' + stamp() + '.csv', '﻿' + head.join(';') + '\n' + rows.join('\n'), 'text/csv'); };
+$('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:3, catches, sessions, passes, route, set}), 'application/json');
+$('xIn').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text());
+  if (Array.isArray(j.catches)){ const ids = new Set(catches.map(c => c.id)); j.catches.forEach(c => { if (!ids.has(c.id)) catches.push(c); }); saveC(); catches.forEach(fishMark); }
+  if (Array.isArray(j.sessions)){ const ids = new Set(sessions.map(x => x.id)); j.sessions.forEach(x => { if (!ids.has(x.id)) sessions.push(x); }); sessions.sort((a,b) => a.start-b.start); sessStore(); }
+  if (Array.isArray(j.passes)){ const ids = new Set(passes.map(x => x.id)); j.passes.forEach(x => { if (!ids.has(x.id)) passes.push(x); }); passes.sort((a,b) => a.start-b.start); pSave(); passDraw(); }
+  if (Array.isArray(j.route) && !route.length){ route = j.route; saveRoute(); }
+  say('Backup ripristinato: ' + catches.length + ' catture.', 3000); menuInfo(); } catch(err){ say('File non valido.', 3000); } };
+
+// ---------- Fogli e menu
+function close(){ document.querySelectorAll('.sheet').forEach(s => s.hidden = true); }
+function open(id){ close(); $(id).hidden = false; if (id === 'shRoute') legs(); if (id === 'shMenu') menuInfo();
+  if (id === 'shSum' && sess && $('sumTitle').textContent !== 'Uscita'){ $('sumTitle').textContent = 'Uscita in corso'; $('sumEnd').hidden = false; $('sumGo').hidden = false; } if (id === 'shAna') analysis(); }
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { if (b.closest('#shRoute')) { editing = false; $('bRoute').classList.remove('on'); } close(); });
+$('bMenu').onclick = () => open('shMenu');
+$('mAna').onclick = () => open('shAna');
+function menuInfo(){ $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
+  $('sLim').value = set.lim; $('sWarn').value = set.warn;
+  $('sessBox').innerHTML = sessList();
+  $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + catches.length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
+['sLim','sWarn'].forEach(id => $(id).addEventListener('change', () => { set.lim = Math.max(0.5, +$('sLim').value || 6); set.warn = Math.max(0, +$('sWarn').value || 0); S.set('set', set); }));
+const applyDay = () => document.body.classList.toggle('day', set.day);
+$('mDay').onclick = () => { set.day = !set.day; S.set('set', set); applyDay(); menuInfo(); }; applyDay();
+async function lockScreen(){ try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', menuInfo); } catch(e){ say('Questo browser non tiene lo schermo acceso.', 3000); } menuInfo(); }
+$('mWake').onclick = () => { if (wake && !wake.released){ wake.release(); wake = null; S.set('wake', false); menuInfo(); } else { S.set('wake', true); lockScreen(); } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (S.get('wake', false)) lockScreen(); wxRetry(); } });
+
+// ---------- Ogni nuovo punto (GPS o simulatore)
+function onFix(c, t){
+  const p = L.latLng(c.latitude, c.longitude);
+  let sp = (c.speed != null && !isNaN(c.speed)) ? c.speed : null, hd = (c.heading != null && !isNaN(c.heading)) ? c.heading : null;
+  if (last){ const dt = (t-last.t)/1000, d = map.distance(last.p, p);
+    if (sp == null && dt > 0) sp = d/dt;
+    if (hd == null && d > Math.max(4, c.accuracy*0.5)) hd = brg(last.p, p); }
+  if (sp != null) sogF = sogF == null ? sp : sogF + 0.4*(sp-sogF);
+  if (hd != null && sp != null && sp > 0.4) cogF = angAvg(cogF, hd, 0.5);
+  last = {p, t}; lastFix = Date.now();
+  if (!boat){
+    boat = L.marker(p, {icon:boatIcon, interactive:false, zIndexOffset:1000}).addTo(map);
+    accC = L.circle(p, {radius:c.accuracy, color:'#22e4ff', weight:1, fillOpacity:.08, interactive:false}).addTo(map);
+    vec = L.polyline([p, p], {color:'#ff2fb4', weight:3, dashArray:'6 6', interactive:false}).addTo(map);
+    map.setView(p, Math.max(map.getZoom(), 13));
+  }
+  boat.setLatLng(p); accC.setLatLng(p).setRadius(c.accuracy);
+  vec.setLatLngs(cogF != null && sogF > 0.4 ? [p, dest(p, cogF, sogF*360)] : [p, p]);
+  const el = $('boat'); if (el && cogF != null) el.style.transform = 'rotate(' + cogF.toFixed(1) + 'deg)';
+  if (follow) map.panTo(p, {animate:true, duration:.5});
+  $('sog').textContent = sogF == null ? '—' : (sogF*KN).toFixed(1);
+  $('cog').textContent = (cogF == null || sogF < 0.4) ? '—' : deg3(cogF);
+  $('lat').textContent = dm(p.lat, true); $('lon').textContent = dm(p.lng, false);
+  const g = $('gpsv'); g.textContent = '±' + Math.round(c.accuracy) + ' m'; g.className = 'val ' + (c.accuracy <= 15 ? 'ok' : c.accuracy <= 50 ? 'warn' : 'bad');
+  coastShow(p); navInfo(); trackAdd(p, t); passAdd(p, t); driftInfo();
+  if (!$('shRoute').hidden) legs();
+}
+function startGps(){
+  if (!('geolocation' in navigator)) return say('Questo browser non dà la posizione.');
+  if (!window.isSecureContext) say('Il GPS funziona solo con la pagina aperta in HTTPS.');
+  navigator.geolocation.watchPosition(pos => { if (!sim) onFix(pos.coords, pos.timestamp); },
+    err => say(err.code === 1 ? 'Permesso posizione negato: abilitalo nelle impostazioni del browser.' : 'GPS non disponibile: ' + err.message),
+    {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+}
+setInterval(() => { if (!lastFix || sim) return; const s = (Date.now()-lastFix)/1000;
+  if (s > 10){ const g = $('gpsv'); g.textContent = 'perso ' + Math.round(s) + 's'; g.className = 'val bad'; } }, 2000);
+
+// Simulatore: esce dal porto di Rimini verso il largo, tempo accelerato ×8
+$('mSim').onclick = () => {
+  if (sim){ clearInterval(sim); sim = null; last = null; sogF = cogF = null; say('Simulatore spento: torno al GPS.', 2500); menuInfo(); return; }
+  let lat = 44.075, lng = 12.585, k = 0, t = Date.now(), ph = 'drift', ds = [0, 0], dk = 0; last = null; sogF = cogF = null;
+  sim = setInterval(() => { k++; t += 1000*8;
+    const r = 1/R2D; let hdg, v;
+    if (k <= 40){ hdg = 55; v = 3.1; }
+    else if (ph === 'drift'){ dk++; hdg = 235 + 12*Math.sin(dk/9); v = 0.5 + 0.1*Math.sin(dk/5); if (dk > 60) ph = 'back'; }
+    else { const tg = L.latLng(ds[0] + 0.0004, ds[1] + 0.0003); hdg = brg(L.latLng(lat, lng), tg); v = 3; if (map.distance([lat, lng], tg) < 40){ ph = 'drift'; dk = 0; } }
+    if (k === 41) ds = [lat, lng];
+    lat += 8*v*Math.cos(hdg*r)/111320; lng += 8*v*Math.sin(hdg*r)/(111320*Math.cos(lat*r));
+    onFix({latitude:lat, longitude:lng, accuracy:6 + 3*Math.random(), speed:v, heading:hdg}, t); }, 1000);
+  close(); say('Simulatore acceso: tempo accelerato ×8.', 3000);
+};
+
+// ---------- Scala in miglia
+function scale(){ const s = map.getSize(), y = s.y/2, nm100 = map.distance(map.containerPointToLatLng([0,y]), map.containerPointToLatLng([100,y]))/NM;
+  const st = [0.01,0.02,0.05,0.1,0.2,0.25,0.5,1,2,5,10,20,50], v = st.reduce((b, x) => x <= nm100*1.4 ? x : b, st[0]);
+  $('scalei').style.width = Math.round(100*v/nm100) + 'px'; $('scalet').textContent = v < 0.1 ? Math.round(v*NM) + ' m' : v + ' NM'; }
+map.on('zoomend moveend', scale); scale();
+map.on('dragstart', () => { follow = false; $('bFollow').classList.remove('on'); });
+$('bFollow').onclick = () => { follow = true; $('bFollow').classList.add('on'); if (last) map.setView(last.p, Math.max(map.getZoom(), 13)); };
+
+// ---------- Avvio
+catches.forEach(fishMark); drawRoute(); trackInfo(); passInit();
+if (S.get('wake', false)) document.addEventListener('pointerdown', () => { if (!wake) lockScreen(); }, {once:true});
+startGps(); wxRetry();
+}
+</script>
+</body>
+</html>
