@@ -101,6 +101,8 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 #boom{position:fixed;inset:0;z-index:1600;pointer-events:none;overflow:hidden;animation:bfade 3.6s linear forwards}
 #boom canvas{position:absolute;inset:0;width:100%;height:100%}
 #boom .vg{position:absolute;inset:0;background:radial-gradient(circle at 50% 62%,rgba(255,120,30,.0) 10%,rgba(0,0,0,.55) 100%);animation:bvg 3.2s ease-out forwards}
+#boom .gl{position:absolute;inset:0;background:radial-gradient(circle at 50% 70%,rgba(255,150,40,.55),rgba(255,60,0,0) 75%);animation:bgl 2s ease-out forwards}
+@keyframes bgl{0%{opacity:0}8%{opacity:1}100%{opacity:0}}
 #boom .wf{position:absolute;inset:0;background:#fff;animation:bwf .8s ease-out forwards}
 #boom .tx{position:absolute;left:0;right:0;top:14%;display:flex;flex-direction:column;align-items:center;gap:6px}
 #boom .t1{position:relative;font:700 clamp(46px,15vw,100px)/1 Rajdhani,sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 10px #ff8a1f,0 0 28px #ff4d1f,0 0 60px #ffd54a,0 4px 0 #7a1a00;animation:bslam 3.1s cubic-bezier(.2,1.2,.4,1) .3s both}
@@ -113,6 +115,8 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 @keyframes shk{0%{transform:translate(0,0)}20%{transform:translate(-10px,6px)}40%{transform:translate(9px,-8px)}60%{transform:translate(-7px,-5px)}80%{transform:translate(6px,7px)}100%{transform:translate(0,0)}}
 .shk #map,.shk .hud,.shk .bar{animation:shk .11s linear 9}
 @media(prefers-reduced-motion:reduce){#boom canvas,#boom .wf{display:none}.shk #map,.shk .hud,.shk .bar{animation:none}}
+.pulse{animation:pls .65s ease-in-out 4}
+@keyframes pls{50%{box-shadow:0 0 0 7px rgba(34,228,255,.55);transform:scale(1.1)}}
 .fishm.e-seguito{background:#ffd54a}.fishm.e-avvistato{background:#8aa6bd}.fishm.e-slamato{background:#ff7a3d}
 #qN{height:64px;font-size:40px;text-align:center;margin:0}
 @media(max-height:720px){.btn{height:48px}#bFish{height:70px}.bar{gap:7px}}
@@ -247,7 +251,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
     <button class="big ghost" id="xCsv">Catture CSV</button>
     <button class="big ghost" id="xJson">Backup</button>
   </div>
-  <div class="act"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Ripristina backup<input id="xIn" type="file" accept=".json" hidden></label><button class="big danger" id="xClrT">Cancella uscite</button></div>
+  <div class="act"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa uscita / backup<input id="xIn" type="file" accept=".json" hidden></label><button class="big danger" id="xClrT">Cancella uscite</button></div>
   <div class="note" id="mInfo"></div>
   <div class="act" style="margin-top:6px"><button class="big ghost" id="mReload">Ricarica app (ultima versione)</button></div>
 </div>
@@ -284,6 +288,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
   <div class="note" style="margin-top:12px">Com'era il mare? Tocca quello che hai visto (puoi farlo anche dopo, da Menu → Uscite).</div>
   <div id="obs"></div>
   <div class="act"><button class="big danger" id="sumEnd">Chiudi uscita</button><button class="big ghost" id="sumGo">Continua</button></div>
+  <div class="act"><button class="big ghost" id="sumShare">Condividi uscita</button><button class="big ghost" id="sumGpx">GPX</button></div>
 </div>
 
 <!-- Analisi -->
@@ -483,8 +488,9 @@ function trackAdd(p, t){
   track.push([+p.lat.toFixed(5), +p.lng.toFixed(5), t, kn]); tLine.addLatLng(p);
   if (track.length % 5 === 0) sessStore(); trackInfo();
 }
+let sumCur = null;
 function sessSummary(s){
-  const cs = fishes().filter(c => c.sess === s.id), ev = catches.filter(c => c.sess === s.id && !isC(c)), n = cs.reduce((a,c) => a+(c.n||1), 0), d = s.dist ?? lenOf(s.track), ms = sessMs(s), h = ms/3600000, psn = Object.entries(passes.filter(p => p.sess === s.id && p.end).reduce((m, p) => { const n = TIPI[tp(p)].n; m[n] = (m[n] || 0) + 1; return m; }, {})).map(([k, v]) => k + ' ' + v).join(' · ');
+  sumCur = s; const cs = fishes().filter(c => c.sess === s.id), ev = catches.filter(c => c.sess === s.id && !isC(c)), n = cs.reduce((a,c) => a+(c.n||1), 0), d = s.dist ?? lenOf(s.track), ms = sessMs(s), h = ms/3600000, psn = Object.entries(passes.filter(p => p.sess === s.id && p.end).reduce((m, p) => { const n = TIPI[tp(p)].n; m[n] = (m[n] || 0) + 1; return m; }, {})).map(([k, v]) => k + ' ' + v).join(' · ');
   const sp = {}; cs.forEach(c => { const k = c.sp || 'non indicata'; sp[k] = (sp[k]||0) + (c.n||1); });
   return '<table><tbody>' +
     '<tr><td>Partenza</td><td>' + new Date(s.start).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + '</td></tr>' +
@@ -524,21 +530,24 @@ $('obs').onclick = e => { const b = e.target.closest('.chip'); if (!b || !shownS
 let delId = null;
 function sessList(){
   if (!sessions.length) return '<div class="note">Nessuna uscita chiusa.</div>';
-  return '<table><thead><tr><th>Uscita</th><th>Durata</th><th>NM</th><th>Pesci</th><th></th></tr></thead><tbody>' +
+  return '<div class="note">Eliminando un\'uscita si cancellano anche i suoi pesci e le sue attività.</div><table><thead><tr><th>Uscita</th><th>Durata</th><th>NM</th><th>Pesci</th><th></th></tr></thead><tbody>' +
     sessions.slice().reverse().map(s => { const n = fishes().filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
-      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button> <button class="chip' + (delId === s.id ? ' on' : '') + '" data-del="' + s.id + '">' + (delId === s.id ? 'Sicuro?' : 'Elimina') + '</button></td></tr>'; }).join('') + '</tbody></table>';
+      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + (s.imp ? '<br><span style="opacity:.65;font-size:12px">importata</span>' : '') + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button> <button class="chip" data-share="' + s.id + '">Invia</button> <button class="chip' + (delId === s.id ? ' on' : '') + '" data-del="' + s.id + '">' + (delId === s.id ? 'Sicuro?' : 'Elimina') + '</button></td></tr>'; }).join('') + '</tbody></table>';
 }
 $('sessBox').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const s = sessions.find(x => x.id === (b.dataset.show || b.dataset.gpx || b.dataset.del)); if (!s) return;
+  const b = e.target.closest('button'); if (!b) return; const s = sessions.find(x => x.id === (b.dataset.show || b.dataset.gpx || b.dataset.del || b.dataset.share)); if (!s) return;
+  if (b.dataset.share){ delId = null; return shareOuting(s); }
   if (b.dataset.del){ if (delId !== s.id){ delId = s.id; $('sessBox').innerHTML = sessList(); return; }
-    delId = null; sessions = sessions.filter(x => x !== s); pastLine.setLatLngs([]); sessStore(); say('Uscita eliminata (le catture restano).', 3000); menuInfo(); return; }
+    delId = null; dropSess([s.id]); say('Uscita eliminata, con i suoi pesci e le sue attività.', 3500); menuInfo(); return; }
   delId = null;
   if (b.dataset.gpx) return gpx(s);
   pastLine.setLatLngs(s.track.map(t => [t[0], t[1]])); if (s.track.length > 1){ follow = false; $('bFollow').classList.remove('on'); map.fitBounds(pastLine.getBounds(), {padding:[40,40]}); }
   $('sumTitle').textContent = 'Uscita'; $('sumBody').innerHTML = sessSummary(s); obsShow(s); $('sumEnd').hidden = true; $('sumGo').hidden = true; open('shSum');
 });
-$('xClrT').onclick = () => { if ($('xClrT').dataset.ok){ sessions = []; pastLine.setLatLngs([]); sessStore(); delete $('xClrT').dataset.ok; $('xClrT').textContent = 'Cancella uscite'; menuInfo(); }
-  else { $('xClrT').dataset.ok = 1; $('xClrT').textContent = 'Tocca ancora: cancella tutte le uscite'; } };
+function dropSess(ids){ const set_ = new Set(ids); sessions = sessions.filter(x => !set_.has(x.id)); catches.filter(c => set_.has(c.sess)).forEach(c => { fMarks[c.id]?.remove(); delete fMarks[c.id]; }); catches = catches.filter(c => !set_.has(c.sess));
+  passes = passes.filter(x => !set_.has(x.sess)); pastLine.setLatLngs([]); sessStore(); saveC(); pSave(); passDraw(); trackInfo(); }
+$('xClrT').onclick = () => { if ($('xClrT').dataset.ok){ dropSess(sessions.map(x => x.id)); delete $('xClrT').dataset.ok; $('xClrT').textContent = 'Cancella uscite'; menuInfo(); }
+  else { $('xClrT').dataset.ok = 1; $('xClrT').textContent = 'Tocca ancora: cancella uscite con pesci e attività'; } };
 
 // ---------- Scarroccio: passate di deriva
 let passes = S.get('passes', []), pact = S.get('pact', null);
@@ -738,7 +747,8 @@ function wSel(i){
 function wClose(){ if (fw && fw.timer) clearTimeout(fw.timer); wheel.hidden = true; wheel.innerHTML = ''; fw = null; }
 fb.addEventListener('contextmenu', e => e.preventDefault());
 fb.addEventListener('pointerdown', e => {
-  if (fw) return; const sn = snapNow(); if (!sn) return say('Aspetto il GPS per segnare la cattura.', 3000);
+  if (fw) return; if (!sess){ say('Per segnare i pesci avvia prima un\'uscita: tasto Uscita.', 4000); const t = $('bTrack'); t.classList.remove('pulse'); void t.offsetWidth; t.classList.add('pulse'); setTimeout(() => t.classList.remove('pulse'), 2600); return; }
+  const sn = snapNow(); if (!sn) return say('Aspetto il GPS per segnare la cattura.', 3000);
   e.preventDefault(); try { fb.setPointerCapture(e.pointerId); } catch(err){}
   const br = fb.getBoundingClientRect(), bx = br.left + br.width/2, by = br.top + br.height/2, hr = document.querySelector('.hud').getBoundingClientRect(), top = hr.width > innerWidth*0.6 ? hr.bottom : 0;
   const R = Math.max(80, Math.min(150, by - top - 8, innerHeight - by - 8, bx - 8));
@@ -772,42 +782,47 @@ $('fDel').onclick = () => { if (!cur) return; if (!$('fDel').dataset.ok){ $('fDe
 
 // scoppio "FISH ON!!"
 function fishCount(c){ const dk = ymd(new Date(c.t)); return nOf(fishes().filter(x => c.sess ? x.sess === c.sess : ymd(new Date(x.t)) === dk)); }
-function boomSnd(){ if (!actx) return; try { const t = actx.currentTime, out = actx.createGain(); out.gain.value = .9; out.connect(actx.destination);
+function boomSnd(){ if (!actx){ try { actx = new (window.AudioContext||window.webkitAudioContext)(); } catch(e){} } if (!actx) return; try { if (actx.state === 'suspended') actx.resume(); const t = actx.currentTime, out = actx.createGain(); out.gain.value = .9; out.connect(actx.destination);
   const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(26, t + 1.3);
   og.gain.setValueAtTime(.9, t); og.gain.exponentialRampToValueAtTime(.001, t + 1.5); o.connect(og); og.connect(out); o.start(t); o.stop(t + 1.6);
   const len = Math.floor(actx.sampleRate * 2), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random()*2 - 1;
   const ns = actx.createBufferSource(), lp = actx.createBiquadFilter(), ng = actx.createGain(); ns.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(2400, t); lp.frequency.exponentialRampToValueAtTime(70, t + 1.8);
   ng.gain.setValueAtTime(.8, t); ng.gain.exponentialRampToValueAtTime(.001, t + 1.9); ns.connect(lp); lp.connect(ng); ng.connect(out); ns.start(t); ns.stop(t + 2); } catch(e){} }
 // esplosione nucleare disegnata su canvas (fungo, onda d'urto, scintille)
+const NRAMP = [[255,250,215],[255,214,80],[255,140,30],[224,58,16],[110,40,24],[64,54,54],[34,34,38]], NN = 24;
+let NSP = null;
+function nukeSprites(){ if (NSP) return NSP; const col = a => { const x = a*(NRAMP.length-1), i = Math.min(NRAMP.length-2, Math.floor(x)), f = x - i; return NRAMP[i].map((v, k) => Math.round(v + (NRAMP[i+1][k] - v)*f)); };
+  NSP = []; for (let k = 0; k < NN; k++){ const c = col(k/(NN-1)), s = document.createElement('canvas'); s.width = s.height = 64; const q = s.getContext('2d'), gr = q.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(' + c + ',1)'); gr.addColorStop(.5, 'rgba(' + c + ',.55)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); q.fillStyle = gr; q.fillRect(0, 0, 64, 64); NSP.push(s); } return NSP; }
+function nukeWarm(){ try { const SP = nukeSprites(), c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'); q.globalCompositeOperation = 'lighter'; for (let i = 0; i < NN; i++) q.drawImage(SP[i], i*4, i*4, 48, 48); } catch(e){} }
+setTimeout(nukeWarm, 1500);
 function nuke(cv, host){
-  const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight; cv.width = W*dpr; cv.height = H*dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
-  const ramp = [[255,250,215],[255,214,80],[255,140,30],[224,58,16],[110,40,24],[64,54,54],[34,34,38]], N = 24;
-  const col = a => { const x = a*(ramp.length-1), i = Math.min(ramp.length-2, Math.floor(x)), f = x - i; return ramp[i].map((v, k) => Math.round(v + (ramp[i+1][k] - v)*f)); };
-  const SP = []; for (let k = 0; k < N; k++){ const c = col(k/(N-1)), s = document.createElement('canvas'); s.width = s.height = 64; const q = s.getContext('2d'), gr = q.createRadialGradient(32, 32, 2, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(' + c + ',1)'); gr.addColorStop(.5, 'rgba(' + c + ',.55)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); q.fillStyle = gr; q.fillRect(0, 0, 64, 64); SP.push(s); }
-  const bx = W/2, by = H*0.7, P = [], R = Math.random, add = o => P.push(Object.assign({x:0, y:0, vx:0, vy:0, r:20, gr:0, life:2, age:0, drag:.9, gy:0, a0:0, al:1}, o));
-  for (let i = 0; i < 6; i++) add({x:bx + (R()-.5)*30, y:by - 20, r:60 + R()*40, gr:200, life:.9 + R()*.3, drag:1, al:1});       // palla di fuoco
-  for (let i = 0; i < 60; i++){ const a = R()*Math.PI*2, v = 250 + R()*650; add({x:bx, y:by - 20, vx:Math.cos(a)*v, vy:Math.sin(a)*v - 120, r:3 + R()*3, gr:-2, life:.8 + R()*.9, drag:.97, gy:520, al:1, spark:true}); } // scintille
-  let t = 0, last = performance.now(), raf = 0, stopped = false;
+  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1.3e6/(W*H))); cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const SP = nukeSprites(), N = NN, bx = W/2, by = H*0.7, P = [], R = Math.random, add = o => P.push(Object.assign({x:0, y:0, vx:0, vy:0, r:20, gr:0, life:2, age:0, drag:.9, gy:0, a0:0, al:1}, o));
+  let thin = 1;
+  for (let i = 0; i < 6; i++) add({x:bx + (R()-.5)*30, y:by - 20, r:60 + R()*40, gr:200, life:.9 + R()*.3, drag:1, al:1});
+  for (let i = 0; i < 50; i++){ const a = R()*Math.PI*2, v = 250 + R()*650; add({x:bx, y:by - 20, vx:Math.cos(a)*v, vy:Math.sin(a)*v - 120, r:3 + R()*3, gr:-2, life:.8 + R()*.9, drag:.97, gy:520, al:1}); }
+  const T0 = performance.now(); let t = 0, lastNow = T0, slow = 0, raf = 0, stopped = false;
   const rise = tt => 0.45*H*(1 - Math.exp(-2.1*tt));
   function emit(dt){
-    if (t < 1.3){ for (let i = 0, n = Math.ceil(dt*150); i < n; i++) add({x:bx + (R()-.5)*(22 + 14*t), y:by - rise(t)*R(), vx:(R()-.5)*30, vy:-(30 + R()*70), r:14 + R()*16, gr:22, life:1.7 + R()*.9, drag:.93, al:.9}); }          // gambo
-    if (t > .3 && t < 1.55){ const cy = by - rise(t) - 10; for (let i = 0, n = Math.ceil(dt*240); i < n; i++){ const th = Math.PI + R()*Math.PI, sp = 90 + R()*230;
-      add({x:bx + (R()-.5)*50, y:cy + (R()-.5)*30, vx:Math.cos(th)*sp*1.25, vy:Math.sin(th)*sp*.55, r:18 + R()*22, gr:20, life:1.8 + R()*.9, drag:.94, gy:70, a0:.05, al:.95}); } }          // cappello
-    if (t < .5){ for (let i = 0, n = Math.ceil(dt*140); i < n; i++){ const sd = R() < .5 ? -1 : 1; add({x:bx, y:by + R()*8, vx:sd*(180 + R()*420), vy:-(R()*40), r:12 + R()*16, gr:24, life:1.2 + R()*.5, drag:.9, a0:.4, al:.75}); } }  // polvere a terra
+    if (t < 1.3){ for (let i = 0, n = Math.ceil(dt*150/thin); i < n; i++) add({x:bx + (R()-.5)*(22 + 14*t), y:by - rise(t)*R(), vx:(R()-.5)*30, vy:-(30 + R()*70), r:(14 + R()*16)*Math.sqrt(thin), gr:22, life:1.7 + R()*.9, drag:.93, al:.9}); }
+    if (t > .3 && t < 1.55){ const cy = by - rise(t) - 10; for (let i = 0, n = Math.ceil(dt*240/thin); i < n; i++){ const th = Math.PI + R()*Math.PI, sp = 90 + R()*230;
+      add({x:bx + (R()-.5)*50, y:cy + (R()-.5)*30, vx:Math.cos(th)*sp*1.25, vy:Math.sin(th)*sp*.55, r:(18 + R()*22)*Math.sqrt(thin), gr:20, life:1.8 + R()*.9, drag:.94, gy:70, a0:.05, al:.95}); } }
+    if (t < .5){ for (let i = 0, n = Math.ceil(dt*140/thin); i < n; i++){ const sd = R() < .5 ? -1 : 1; add({x:bx, y:by + R()*8, vx:sd*(180 + R()*420), vy:-(R()*40), r:(12 + R()*16)*Math.sqrt(thin), gr:24, life:1.2 + R()*.5, drag:.9, a0:.4, al:.75}); } }
   }
+  function step(dt){ for (const p of P){ p.age += dt; const f = Math.pow(p.drag, dt*10); p.vx *= f; p.vy *= f; p.vy += p.gy*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.r = Math.max(1, p.r + p.gr*dt); }
+    for (let i = P.length - 1; i >= 0; i--) if (P[i].age >= P[i].life) P.splice(i, 1); }
   function frame(now){
-    if (stopped) return; const dt = Math.min(.05, (now - last)/1000); last = now; t += dt; emit(dt); g.clearRect(0, 0, W, H);
-    if (t < 1.6){ const al = (1 - t/1.6)*.45, gr = g.createRadialGradient(bx, by, 10, bx, by, W*.9); gr.addColorStop(0, 'rgba(255,150,40,' + al + ')'); gr.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
-    for (const p of P){ p.age += dt; const f = Math.pow(p.drag, dt*10); p.vx *= f; p.vy *= f; p.vy += p.gy*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.r = Math.max(1, p.r + p.gr*dt); }
-    for (let i = P.length - 1; i >= 0; i--) if (P[i].age >= P[i].life) P.splice(i, 1);
+    if (stopped) return; const el = (now - T0)/1000; if (now - lastNow > 45 && ++slow >= 3) thin = 2.2; lastNow = now;
+    for (let k = 0; t < el && k < 4; k++){ const dt = Math.min(.033, el - t); t += dt; emit(dt); step(dt); } if (t < el) t = el;   // se il telefono è lento salta avanti: la durata resta quella
+    g.clearRect(0, 0, W, H);
     const draw = glow => { for (const p of P){ const k = p.age/p.life, a = Math.min(1, p.a0 + k*(1 - p.a0)), hot = a < .5; if (hot !== glow) continue;
       g.globalAlpha = Math.max(0, Math.min(1, k/.08)) * (1 - Math.pow(k, 2.4)) * p.al; const r = p.r; g.drawImage(SP[Math.round(a*(N-1))], p.x - r, p.y - r, r*2, r*2); } };
     g.globalCompositeOperation = 'source-over'; draw(false); g.globalCompositeOperation = 'lighter'; draw(true); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     [[0, 1.1], [.12, 1.4]].forEach(([d, T], i) => { const k = (t - d)/T; if (k <= 0 || k >= 1) return; const rr = k*Math.max(W, H)*.95, al = (1 - k)*(i ? .5 : .9);
       g.strokeStyle = 'rgba(255,240,210,' + al + ')'; g.lineWidth = 7*(1 - k) + 1; g.beginPath(); g.ellipse(bx, by, rr, rr*.3, 0, 0, Math.PI*2); g.stroke();
       if (!i){ g.strokeStyle = 'rgba(255,255,255,' + al*.6 + ')'; g.beginPath(); g.arc(bx, by - 30, rr*.55, 0, Math.PI*2); g.stroke(); } });
-    if (t < 3.7) raf = requestAnimationFrame(frame);
+    if (el < 3.7) raf = requestAnimationFrame(frame);
   }
   host._stop = () => { stopped = true; cancelAnimationFrame(raf); };
   raf = requestAnimationFrame(frame);
@@ -815,7 +830,7 @@ function nuke(cv, host){
 function boom(n){
   const old = $('boom'); if (old){ if (old._stop) old._stop(); old.remove(); } const el = document.createElement('div'); el.id = 'boom';
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  el.innerHTML = '<div class="vg"></div>' + (calm ? '' : '<canvas></canvas><div class="wf"></div>') + '<div class="tx"><div class="t1">FISH ON!!</div><div class="t2">Sei a: ' + n + (n === 1 ? ' Pesce' : ' Pesci') + ' Oggi!</div></div>';
+  el.innerHTML = '<div class="vg"></div>' + (calm ? '' : '<div class="gl"></div><canvas></canvas><div class="wf"></div>') + '<div class="tx"><div class="t1">FISH ON!!</div><div class="t2">Sei a: ' + n + (n === 1 ? ' Pesce' : ' Pesci') + ' Oggi!</div></div>';
   document.body.appendChild(el); document.body.classList.add('shk'); boomSnd(); if (navigator.vibrate) navigator.vibrate([90, 30, 220, 60, 320]);
   if (!calm) nuke(el.querySelector('canvas'), el);
   setTimeout(() => document.body.classList.remove('shk'), 1050);
@@ -902,6 +917,16 @@ function analysis(){
 // ---------- Export / backup
 function dl(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 const stamp = () => ymd(new Date());
+async function shareFile(name, text, title){
+  try { const fl = new File([text], name, {type:'text/plain'}); if (navigator.canShare && navigator.canShare({files:[fl]})){ await navigator.share({files:[fl], title}); return; } } catch(e){ if (e.name === 'AbortError') return; }
+  dl(name, text, 'application/json'); say('File salvato nei download: invialo da lì.', 4000);
+}
+function shareOuting(s){
+  const pack = {v:4, kind:'uscita', sessions:[Object.assign({}, s, {imp: undefined})], catches: catches.filter(c => c.sess === s.id), passes: passes.filter(x => x.sess === s.id)};
+  const d = new Date(s.start); shareFile('uscita-' + ymd(d) + '-' + pad(d.getHours(),2) + pad(d.getMinutes(),2) + '.json', JSON.stringify(pack), 'Uscita di pesca ' + ymd(d));
+}
+$('sumShare').onclick = () => { if (sumCur) shareOuting(sumCur); };
+$('sumGpx').onclick = () => { if (sumCur) gpx(sumCur); };
 function gpx(one){
   const list = one ? [one] : sessions.concat(sess ? [sess] : []); if (!list.length) return say('Nessuna uscita registrata.', 2500);
   const ids = new Set(list.map(s => s.id)), cs = catches.filter(c => one ? c.sess === one.id : true);
@@ -917,13 +942,14 @@ $('xCsv').onclick = () => { if (!catches.length) return say('Nessuna cattura.', 
     return [ymd(d), pad(d.getHours(),2)+':'+pad(d.getMinutes(),2), c.lat, c.lng, c.sp, c.tec, c.n, c.kg, c.depth, c.note, c.esito || 'cattura', MOON[c.moon], w.wind, w.gust, w.dir, w.press, w.ptrend, w.temp, w.sst, w.wave, w.cloud, c.sog].map(q).join(';'); });
   dl('catture-' + stamp() + '.csv', '﻿' + head.join(';') + '\n' + rows.join('\n'), 'text/csv'); };
 $('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:4, catches, sessions, passes, route, set, marks}), 'application/json');
-$('xIn').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text());
-  if (Array.isArray(j.catches)){ const ids = new Set(catches.map(c => c.id)); j.catches.forEach(c => { if (!ids.has(c.id)) catches.push(c); }); saveC(); catches.forEach(fishMark); }
-  if (Array.isArray(j.sessions)){ const ids = new Set(sessions.map(x => x.id)); j.sessions.forEach(x => { if (!ids.has(x.id)) sessions.push(x); }); sessions.sort((a,b) => a.start-b.start); sessStore(); }
-  if (Array.isArray(j.passes)){ const ids = new Set(passes.map(x => x.id)); j.passes.forEach(x => { if (!ids.has(x.id)) passes.push(x); }); passes.sort((a,b) => a.start-b.start); pSave(); passDraw(); }
+$('xIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()), n = {s:0, c:0, p:0}, shared = j.kind === 'uscita';
+  if (Array.isArray(j.catches)){ const ids = new Set(catches.map(c => c.id)); j.catches.forEach(c => { if (!ids.has(c.id)){ catches.push(c); n.c++; } }); saveC(); catches.forEach(fishMark); }
+  if (Array.isArray(j.sessions)){ const ids = new Set(sessions.map(x => x.id)); j.sessions.forEach(x => { if (ids.has(x.id) || (sess && sess.id === x.id)) return; if (!x.end) x.end = x.track && x.track.length ? x.track[x.track.length-1][2] : x.start; if (shared) x.imp = 1; sessions.push(x); n.s++; }); sessions.sort((a,b) => a.start-b.start); sessStore(); }
+  if (Array.isArray(j.passes)){ const ids = new Set(passes.map(x => x.id)); j.passes.forEach(x => { if (!ids.has(x.id)){ passes.push(x); n.p++; } }); passes.sort((a,b) => a.start-b.start); pSave(); passDraw(); }
   if (Array.isArray(j.route) && !route.length){ route = j.route; saveRoute(); }
   if (Array.isArray(j.marks)){ const ids = new Set(marks.map(x => x.id)); j.marks.forEach(x => { if (!ids.has(x.id)) marks.push(x); }); mkSaveS(); mkRedraw(); }
-  say('Backup ripristinato: ' + catches.length + ' catture.', 3000); menuInfo(); } catch(err){ say('File non valido.', 3000); } };
+  say(n.s || n.c || n.p ? 'Importato: ' + n.s + (n.s === 1 ? ' uscita, ' : ' uscite, ') + n.c + ' catture, ' + n.p + ' attività.' : 'Niente di nuovo: era già tutto presente.', 4500); menuInfo(); } catch(err){ say('File non valido.', 3000); } };
 
 
 // ---------- Segnali: punti e aree (vivai, boe, secche...)
@@ -1061,7 +1087,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-10 · FISH ON nucleare';
+const VER = '2026-12-10 · uscite condivisibili';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
