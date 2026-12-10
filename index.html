@@ -48,6 +48,7 @@ body.day .btn.on{color:#fff}
 .leaflet-bottom.leaflet-right{right:84px}
 .leaflet-popup-content{font:600 15px/1.35 Rajdhani,sans-serif}
 .sheet{position:absolute;z-index:1002;left:0;right:0;bottom:0;max-height:78%;overflow:auto;background:var(--panel);border-top:1px solid var(--acc);padding:14px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));backdrop-filter:blur(6px)}
+#shRoute:not(.full) .rfull{display:none}
 .sheet h2{margin:0 0 8px;font-size:26px;display:flex;justify-content:space-between;align-items:center}
 .sheet h3{margin:16px 0 6px;font-size:17px;color:var(--acc)}
 .x{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;width:44px;height:44px;font-size:22px;cursor:pointer}
@@ -137,12 +138,15 @@ body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
 <!-- Rotta -->
 <div class="sheet" id="shRoute" hidden>
   <h2><span>Rotta</span><button class="x" data-close>×</button></h2>
-  <div class="note">Tocca la mappa per aggiungere i waypoint; trascinali per spostarli. ETA alla velocità attuale.</div>
-  <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Tratto</th><th>Rotta</th><th>NM</th><th>Tot</th><th>ETA</th></tr></thead><tbody id="legs"></tbody></table></div>
-  <div class="act"><button class="big ghost" id="rUndo">Togli ultimo</button><button class="big danger" id="rClear">Cancella rotta</button><button class="big" id="rDone">Fine</button></div>
-  <h3>Scambia rotte</h3>
-  <div class="act" style="margin-top:4px"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa GPX<input id="rIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label><button class="big ghost" id="rShare">Condividi rotta</button></div>
-  <div class="note">Va bene un GPX con rotta, waypoint o traccia (la traccia viene semplificata in waypoint). Sostituisce la rotta attuale.</div>
+  <div class="note" id="rSum">Tocca la mappa per aggiungere i waypoint; trascinali per spostarli.</div>
+  <div class="act" style="margin-top:8px"><button class="big ghost" id="rUndo">Togli ultimo</button><button class="big ghost" id="rMore">Elenco</button><button class="big" id="rDone">Fine</button></div>
+  <div class="rfull">
+    <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Tratto</th><th>Rotta</th><th>NM</th><th>Tot</th><th>ETA</th></tr></thead><tbody id="legs"></tbody></table></div>
+    <div class="act"><button class="big danger" id="rClear">Cancella rotta</button></div>
+    <h3>Scambia rotte</h3>
+    <div class="act" style="margin-top:4px"><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa GPX<input id="rIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label><button class="big ghost" id="rShare">Condividi rotta</button></div>
+    <div class="note">Va bene un GPX con rotta, waypoint o traccia (la traccia viene semplificata in waypoint). Sostituisce la rotta attuale. ETA alla velocità attuale.</div>
+  </div>
 </div>
 
 <!-- Menu -->
@@ -317,6 +321,8 @@ function drawRoute(){
 }
 function saveRoute(){ S.set('route', route); S.set('widx', wIdx); drawRoute(); }
 function legs(){
+  let all = 0, pv = last ? last.p : null; route.forEach(w => { const q = L.latLng(w); if (pv) all += map.distance(pv, q); pv = q; });
+  $('rSum').textContent = route.length ? route.length + ' waypoint · ' + fmtNm(all) + ' NM · ETA ' + eta(all) + ' — tocca la mappa per aggiungerne, trascina per spostare.' : 'Tocca la mappa per aggiungere i waypoint; trascina per spostarli.';
   let tot = 0, prev = last ? last.p : null, rows = '';
   route.forEach((w, i) => { const p = L.latLng(w);
     if (prev){ const d = map.distance(prev, p); tot += d; rows += '<tr><td>' + (i===0&&last?'Barca':i) + '→' + (i+1) + '</td><td>' + deg3(brg(prev,p)) + '</td><td>' + fmtNm(d) + '</td><td>' + fmtNm(tot) + '</td><td>' + eta(tot) + '</td></tr>'; }
@@ -334,6 +340,7 @@ function navInfo(){
 }
 map.on('click', e => { if (!editing) return; route.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); saveRoute(); });
 $('bRoute').onclick = () => { editing = true; $('bRoute').classList.add('on'); open('shRoute'); };
+$('rMore').onclick = () => { const f = $('shRoute').classList.toggle('full'); $('rMore').textContent = f ? 'Mappa' : 'Elenco'; };
 $('rDone').onclick = () => { editing = false; $('bRoute').classList.remove('on'); close(); };
 $('rUndo').onclick = () => { route.pop(); wIdx = Math.min(wIdx, route.length); saveRoute(); };
 $('rClear').onclick = () => { if ($('rClear').dataset.ok){ route = []; wIdx = 0; saveRoute(); delete $('rClear').dataset.ok; $('rClear').textContent = 'Cancella rotta'; }
@@ -434,14 +441,18 @@ function obsShow(s){ shownSess = s; const o = s.obs || {};
   $('obs').innerHTML = OBS.map(([k, t, vs]) => '<h3>' + t + '</h3><div class="chips">' + vs.map(v => '<button class="chip' + (o[k] === v ? ' on' : '') + '" data-k="' + k + '" data-v="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div>').join(''); }
 $('obs').onclick = e => { const b = e.target.closest('.chip'); if (!b || !shownSess) return;
   const o = shownSess.obs = shownSess.obs || {}; o[b.dataset.k] = o[b.dataset.k] === b.dataset.v ? undefined : b.dataset.v; sessStore(); obsShow(shownSess); };
+let delId = null;
 function sessList(){
   if (!sessions.length) return '<div class="note">Nessuna uscita chiusa.</div>';
   return '<table><thead><tr><th>Uscita</th><th>Durata</th><th>NM</th><th>Pesci</th><th></th></tr></thead><tbody>' +
     sessions.slice().reverse().map(s => { const n = catches.filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
-      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button></td></tr>'; }).join('') + '</tbody></table>';
+      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button> <button class="chip' + (delId === s.id ? ' on' : '') + '" data-del="' + s.id + '">' + (delId === s.id ? 'Sicuro?' : 'Elimina') + '</button></td></tr>'; }).join('') + '</tbody></table>';
 }
 $('sessBox').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const s = sessions.find(x => x.id === (b.dataset.show || b.dataset.gpx)); if (!s) return;
+  const b = e.target.closest('button'); if (!b) return; const s = sessions.find(x => x.id === (b.dataset.show || b.dataset.gpx || b.dataset.del)); if (!s) return;
+  if (b.dataset.del){ if (delId !== s.id){ delId = s.id; $('sessBox').innerHTML = sessList(); return; }
+    delId = null; sessions = sessions.filter(x => x !== s); pastLine.setLatLngs([]); sessStore(); say('Uscita eliminata (le catture restano).', 3000); menuInfo(); return; }
+  delId = null;
   if (b.dataset.gpx) return gpx(s);
   pastLine.setLatLngs(s.track.map(t => [t[0], t[1]])); if (s.track.length > 1){ follow = false; $('bFollow').classList.remove('on'); map.fitBounds(pastLine.getBounds(), {padding:[40,40]}); }
   $('sumTitle').textContent = 'Uscita'; $('sumBody').innerHTML = sessSummary(s); obsShow(s); $('sumEnd').hidden = true; $('sumGo').hidden = true; open('shSum');
@@ -654,7 +665,7 @@ fb.addEventListener('pointerup', e => {
   if (!fw) return; const sn = fw.sn, slot = fw.shown ? wSlot(e) : -1, x = slot >= 0 ? fw.slots[slot] : null, moved = Math.hypot(e.clientX - fw.x0, e.clientY - fw.y0) > 14;
   wClose();
   if (x && !x.other){ qSn = sn; qSp = x.name; $('qSp').textContent = x.name; $('qN').value = 1; open('shQty'); return; }
-  if ((x && x.other) || !moved){ const c = makeCatch(sn, '', 1); editCatch(c.id); }   // tocco semplice o "Altre…": scheda completa
+  const c = makeCatch(sn, '', 1); editCatch(c.id);   // tocco, "Altre…" o rilascio al centro: la cattura si registra comunque, la specie la scegli dopo
 });
 $('qMinus').onclick = () => { $('qN').value = Math.max(1, (+$('qN').value || 1) - 1); };
 $('qPlus').onclick = () => { $('qN').value = (+$('qN').value || 0) + 1; };
@@ -771,7 +782,7 @@ $('xIn').onchange = async e => { try { const j = JSON.parse(await e.target.files
 
 // ---------- Fogli e menu
 function close(){ document.querySelectorAll('.sheet').forEach(s => s.hidden = true); }
-function open(id){ close(); $(id).hidden = false; if (id === 'shRoute') legs(); if (id === 'shMenu') menuInfo();
+function open(id){ close(); $(id).hidden = false; if (id === 'shRoute'){ $(id).classList.remove('full'); $('rMore').textContent = 'Elenco'; legs(); } if (id === 'shMenu') menuInfo();
   if (id === 'shSum' && sess && $('sumTitle').textContent !== 'Uscita'){ $('sumTitle').textContent = 'Uscita in corso'; $('sumEnd').hidden = false; $('sumGo').hidden = false; } if (id === 'shAna') analysis(); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { if (b.closest('#shRoute')) { editing = false; $('bRoute').classList.remove('on'); } close(); });
 $('bMenu').onclick = () => open('shMenu');
