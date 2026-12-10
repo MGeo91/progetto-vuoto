@@ -835,7 +835,7 @@ $('xIn').onchange = async e => { try { const j = JSON.parse(await e.target.files
 
 
 // ---------- Segnali: punti e aree (vivai, boe, secche...)
-const MK = {vivaio:{n:'Vivaio', c:'#ffd54a'}, boa:{n:'Boa', c:'#ff7a3d'}, secca:{n:'Secca', c:'#b58cff'}, relitto:{n:'Relitto', c:'#8aa6bd'}, pesca:{n:'Punto pesca', c:'#ff2fb4'}, altro:{n:'Altro', c:'#7dff6b'}};
+const MK = {vivaio:{n:'Vivaio', c:'#ffd54a'}, boa:{n:'Boa', c:'#ff7a3d'}, secca:{n:'Secca', c:'#b58cff'}, relitto:{n:'Relitto', c:'#8aa6bd'}, piattaforma:{n:'Piattaforma', c:'#ff4d5e'}, porto:{n:'Porto', c:'#4db8ff'}, pesca:{n:'Punto pesca', c:'#ff2fb4'}, altro:{n:'Altro', c:'#7dff6b'}};
 let marks = S.get('marks', []), mkCur = null, mkKind = 'vivaio', mkDraw = null, mkLay = L.layerGroup().addTo(map), mkAl = {};
 const fmtC = p => dm(p[0], true) + ' ' + dm(p[1], false);
 function parseCoord(line){
@@ -847,7 +847,7 @@ function parseCoord(line){
   const grp = []; let g = null;
   if (hasL){
     const pre = /[NSEW]/.test(tok[0]);
-    tok.forEach(x => { if (/[NSEW]/.test(x)){ if (pre){ g = {h:x, v:[]}; grp.push(g); } else { if (g) g.h = x; g = null; } } else { if (!g){ g = {h:null, v:[]}; grp.push(g); } g.v.push(+x); } });
+    tok.forEach(x => { if (/[NSEW]/.test(x)){ if (pre){ g = {h:x, v:[]}; grp.push(g); } else { if (g) g.h = x; g = null; } } else { if (!g){ g = {h:null, v:[]}; grp.push(g); } g.v.push(g.v.length === 2 && /^\d{3}$/.test(x) ? +x/1000*60 : +x); } });
   } else {
     const n = tok.map(Number); if (n.length !== 2) return null; grp.push({h:'N', v:[n[0]]}, {h:'E', v:[n[1]]});
   }
@@ -864,6 +864,7 @@ function mkRedraw(){
   mkLay.clearLayers();
   marks.forEach(m => { const c = (MK[m.k] || MK.altro).c, n = m.pts.length;
     if (n >= 2){ (n >= 3 ? L.polygon(m.pts, {color:c, weight:2, fillColor:c, fillOpacity:.22, dashArray:'6 4', interactive:false}) : L.polyline(m.pts, {color:c, weight:3, dashArray:'6 4', interactive:false})).addTo(mkLay); }
+    if (n === 1 && m.k === 'piattaforma') L.circle(m.pts[0], {radius:500, color:c, weight:1.5, dashArray:'3 5', fillColor:c, fillOpacity:.08, interactive:false}).addTo(mkLay);
     const cp = mkCent(m), html = n === 1 ? '<div class="mkp" style="background:' + c + '"></div><span class="mkl" style="--c:' + c + '">' + esc(m.n) + '</span>' : '<span class="mkl mka" style="--c:' + c + '">' + esc(m.n) + '</span>';
     L.marker(cp, {icon:L.divIcon({className:'', iconSize:[0,0], html}), keyboard:false}).on('click', () => { if (!editing && !mkDraw) mkEdit(m.id); }).addTo(mkLay);
   });
@@ -910,7 +911,12 @@ $('dDone').onclick = () => { const d = mkDraw; if (!d || !d.pts.length) return; 
 // vicinanza alle aree
 function mkProx(p){
   const kx = Math.cos(p.lat/R2D)*111320, ky = 110574, now = Date.now(); let msg = null;
-  for (const m of marks){ if (m.pts.length < 2) continue; const q = m.pts.map(v => [(v[1]-p.lng)*kx, (v[0]-p.lat)*ky]), closed = q.length >= 3; let best = Infinity, ins = false;
+  for (const m of marks){ if (m.pts.length === 1 && m.k === 'piattaforma'){
+      const d = Math.hypot((m.pts[0][1]-p.lng)*kx, (m.pts[0][0]-p.lat)*ky), ins = d < 500, st = ins ? 2 : d < 800 ? 1 : 0, was = mkAl[m.id] || {st:0, t:0};
+      if (st && (st > was.st || now - was.t > 300000)){ msg = ins ? 'Fascia di rispetto di «' + m.n + '» (500 m)!' : '«' + m.n + '» a ' + Math.round(d/10)*10 + ' m'; mkAl[m.id] = {st, t:now}; }
+      else if (!st && was.st && d > 1000) mkAl[m.id] = {st:0, t:was.t};
+      continue; }
+    if (m.pts.length < 2) continue; const q = m.pts.map(v => [(v[1]-p.lng)*kx, (v[0]-p.lat)*ky]), closed = q.length >= 3; let best = Infinity, ins = false;
     for (let i = 0, n = q.length; i < (closed ? n : n-1); i++){ const a = q[i], b = q[(i+1) % n], dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy; let t = l2 ? -(a[0]*dx+a[1]*dy)/l2 : 0; t = t<0?0:t>1?1:t;
       best = Math.min(best, Math.hypot(a[0]+t*dx, a[1]+t*dy)); if (closed && (a[1] > 0) !== (b[1] > 0) && (b[0]-a[0])*(0-a[1])/(b[1]-a[1]) + a[0] > 0) ins = !ins; }
     const d = ins ? 0 : best, st = ins ? 2 : d < 300 ? 1 : 0, was = mkAl[m.id] || {st:0, t:0};
@@ -934,7 +940,7 @@ $('mkExp').onclick = () => { if (!marks.length) return say('Nessun segnale da es
   dl('segnali-' + stamp() + '.gpx', x, 'application/gpx+xml'); say('Segnali salvati nei download.', 3000); };
 $('mkIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const x = new DOMParser().parseFromString(await f.text(), 'application/xml'), kids = (el, n) => [...el.children].find(c => c.localName === n), ptsOf = (el, tag) => [...el.getElementsByTagNameNS('*', tag)].map(n => [+(+n.getAttribute('lat')).toFixed(6), +(+n.getAttribute('lon')).toFixed(6)]).filter(q => isFinite(q[0]) && isFinite(q[1]) && (q[0] || q[1]));
-    const guess = (el, nm) => { const t = ((kids(el, 'type') || {}).textContent || '') + ' ' + ((kids(el, 'sym') || {}).textContent || '') + ' ' + nm; return /vivai|mitil|cozz|mussel|farm/i.test(t) ? 'vivaio' : /boa|boe|buoy/i.test(t) ? 'boa' : /secca|shoal/i.test(t) ? 'secca' : /relitt|wreck/i.test(t) ? 'relitto' : /pesca|fish/i.test(t) ? 'pesca' : 'altro'; };
+    const guess = (el, nm) => { const t = ((kids(el, 'type') || {}).textContent || '') + ' ' + ((kids(el, 'sym') || {}).textContent || '') + ' ' + nm; return /piattaf|platform/i.test(t) ? 'piattaforma' : /^\s*porto|capitaner|harbo/i.test(t) ? 'porto' : /vivai|mitil|cozz|mussel|farm/i.test(t) ? 'vivaio' : /boa|boe|buoy/i.test(t) ? 'boa' : /secca|shoal/i.test(t) ? 'secca' : /relitt|wreck/i.test(t) ? 'relitto' : /pesca|fish/i.test(t) ? 'pesca' : 'altro'; };
     let add = 0; const put = (nm, k, pts) => { if (!pts.length) return; if (marks.some(m => m.n === nm && m.pts[0][0] === pts[0][0] && m.pts[0][1] === pts[0][1])) return; marks.push({id: Date.now().toString(36) + (add++).toString(36), n: nm, k, pts}); };
     [...x.getElementsByTagNameNS('*', 'wpt')].forEach(w => { const nm = ((kids(w, 'name') || {}).textContent || 'Punto').trim(); put(nm, guess(w, nm), ptsOf({getElementsByTagNameNS: () => [w]}, 'wpt')); });
     ['trk','rte'].forEach(tag => [...x.getElementsByTagNameNS('*', tag)].forEach(el => { const nm = ((kids(el, 'name') || {}).textContent || 'Area').trim(); let pts = ptsOf(el, tag === 'trk' ? 'trkpt' : 'rtept');
