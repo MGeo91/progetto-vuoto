@@ -683,11 +683,12 @@ function fishMark(c){
 }
 let freshId = null, esito0 = 'cattura';
 function editCatch(id, fresh){
-  cur = catches.find(c => c.id === id); if (!cur) return; freshId = fresh ? id : null;
+  const again = cur && cur.id === id && !$('shFish').hidden;   // stessa scheda già aperta (es. è arrivato il meteo): non perdere lo stato
+  cur = catches.find(c => c.id === id); if (!cur) return; if (!again) freshId = fresh ? id : null;
   const d = new Date(cur.t);
   $('fWhen').textContent = d.toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + ' · ' + dm(cur.lat,true) + ' ' + dm(cur.lng,false) + ' · ' + MOON[cur.moon] + ' · ' + wxText(cur);
   $('fN').value = cur.n; $('fKg').value = cur.kg; $('fDep').value = cur.depth; $('fNote').value = cur.note;
-  esito0 = cur.esito || 'cattura'; esitoChips($('fEs'), esito0, v => { cur.esito = v; saveC(); fishMark(cur); });
+  if (!again) esito0 = cur.esito || 'cattura'; esitoChips($('fEs'), cur.esito || 'cattura', v => { cur.esito = v; saveC(); fishMark(cur); });
   chipRow($('fSp'), specieList(cur.sp, cur.acq), 'sp'); paintChips(); open('shFish');
 }
 ['fN','fKg','fDep','fNote'].forEach(id => $(id).addEventListener('input', () => { if (!cur) return;
@@ -1087,7 +1088,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-10 · scoppio al Fatto';
+const VER = '2026-12-10 · scoppio al Fatto 2';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
