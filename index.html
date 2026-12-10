@@ -770,8 +770,8 @@ $('qMinus').onclick = () => { $('qN').value = Math.max(1, (+$('qN').value || 1) 
 $('qPlus').onclick = () => { $('qN').value = (+$('qN').value || 0) + 1; };
 function qAdd(det){
   if (!qSn) return; const n = Math.max(1, Math.round(+$('qN').value || 1)), c = makeCatch(qSn, qSp, n, qEs); qSn = null; close();
+  if (det){ editCatch(c.id, true); return; }   // con i dettagli lo scoppio parte quando premi "Fatto"
   if (isC(c)) boom(fishCount(c)); else say((ESITI.find(e => e[0] === c.esito) || [0,''])[1] + ': ' + n + ' × ' + c.sp + ' segnato.', 2500);
-  if (det) editCatch(c.id);
 }
 $('qOk').onclick = () => qAdd(false); $('qDet').onclick = () => qAdd(true);
 $('qN').addEventListener('keydown', e => { if (e.key === 'Enter') qAdd(false); });
@@ -1087,7 +1087,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-10 · uscite condivisibili';
+const VER = '2026-12-10 · scoppio al Fatto';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
