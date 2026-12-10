@@ -161,6 +161,9 @@ body.day .wh .sec.sel text,body.day .wh .sec.sel .n{fill:#fff}
     <div><label>&nbsp;</label><button class="big ghost" id="sMute" style="height:44px;margin-top:3px">Silenzia</button></div>
   </div>
   <div class="note">Distanza dal punto di costa più vicino (dati OpenStreetMap). Il limite legale si misura dalle linee di base: tieni margine.</div>
+  <h3>Acqua</h3>
+  <div class="chips"><button class="chip" id="wAuto">Auto</button><button class="chip" id="wMare">Mare</button><button class="chip" id="wDolce">Lago</button></div>
+  <div class="note" id="wInfo"></div>
   <h3>Uscite</h3>
   <div class="scroll" id="sessBox"></div>
   <h3>Dati</h3>
@@ -221,7 +224,7 @@ const S = {get(k,d){try{const v=localStorage.getItem('pb-'+k);return v==null?d:J
            set(k,v){try{localStorage.setItem('pb-'+k,JSON.stringify(v))}catch(e){}}};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = (n, w) => String(n).padStart(w, '0');
-const set = S.get('set', {lim:6, warn:0.5, day:false});
+const set = S.get('set', {lim:6, warn:0.5, day:false, acqua:'auto'});
 
 // ---------- Mappa
 const map = L.map('map', {zoomControl:false}).setView([44.07, 12.62], 12);
@@ -280,10 +283,13 @@ document.addEventListener('pointerdown', () => { if (!actx) try { actx = new (wi
 function beep(){ if (navigator.vibrate) navigator.vibrate([400,200,400]); if (!actx) return;
   [0, .5].forEach(o => { const os=actx.createOscillator(), g=actx.createGain(); os.frequency.value=940; os.connect(g); g.connect(actx.destination);
     g.gain.setValueAtTime(.35, actx.currentTime+o); os.start(actx.currentTime+o); os.stop(actx.currentTime+o+.3); }); }
+function waterType(){ const m = set.acqua || 'auto'; if (m !== 'auto') return m; return coast.bb && !coast.lines.length ? 'dolce' : 'mare'; }
 function coastShow(p){
-  if (coastNeeds(p)) coastLoad(p);
+  if (set.acqua !== 'dolce' && coastNeeds(p)) coastLoad(p);
   const cell = $('coastCell'), v = $('coast');
-  if (!coast.bb || coastNeeds(p) && !coast.lines.length){ v.textContent = '…'; return; }
+  const inside = coast.bb && p.lat > coast.bb[0] && p.lat < coast.bb[2] && p.lng > coast.bb[1] && p.lng < coast.bb[3];
+  if (waterType() === 'dolce'){ v.textContent = 'Lago'; v.className = 'val'; $('coastSub').textContent = 'nessun limite costa'; cell.classList.remove('alarm'); if (coastLine){ coastLine.remove(); coastLine = null; } return; }
+  if (!inside || !coast.lines.length){ v.textContent = '…'; v.className = 'val'; $('coastSub').textContent = coast.bb && inside ? 'nessuna costa nei dintorni' : 'dati in arrivo'; cell.classList.remove('alarm'); return; }
   const c = coastDist(p), lim = set.lim*NM, warn = (set.lim-set.warn)*NM;
   const over = c.d > c.edge;
   const shown = over ? '>' + (c.edge/NM).toFixed(0) : fmtNm(c.d);
@@ -406,7 +412,7 @@ function sessSummary(s){
 $('bTrack').onclick = () => {
   if (!sess){
     sess = {id: 's' + Date.now().toString(36), start: Date.now(), track: [], max: 0}; track = sess.track; tLine.setLatLngs([]); pastLine.setLatLngs([]);
-    if (last) trackAdd(last.p, Date.now()); sessStore(); trackInfo(); say('Uscita avviata: registro rotta, tempo e catture. Buona pesca!', 3500); return;
+    if (last) trackAdd(last.p, Date.now()); sessStore(); trackInfo(); say('Uscita avviata: registro rotta, tempo e catture. In culo alla balena!', 3500); return;
   }
   $('sumTitle').textContent = 'Uscita in corso'; $('sumBody').innerHTML = sessSummary(sess); obsShow(sess); open('shSum');
 };
@@ -551,13 +557,15 @@ $('driftCell').addEventListener('click', e => { if (!e.target.closest('[data-dx]
 
 // ---------- Catture
 const SPECIE = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Gallinella','Tonno','Palamita','Serra','Spigola','Orata','Leccia','Sarago','Mormora','Seppia','Calamaro','Mazzola','Altro'];
-const TECNICHE = ['Traina','Spinning','Bolentino','Scarroccio','Jigging','Eging','Light game','Vertical','Altro'];
+const TECNICHE = ['Traina','Spinning','Bolentino','Scarroccio','Jigging','Eging','Light game','Vertical','Galleggiante','Feeder','Altro'];
 const MOON = ['Luna nuova','Crescente','Primo quarto','Gibbosa cresc.','Luna piena','Gibbosa cal.','Ultimo quarto','Calante'];
 const moonIdx = t => { const a = ((t/86400000 + 2440587.5 - 2451550.1)/29.530588853) % 1; return Math.round((a<0?a+1:a)*8) % 8; };
 let catches = S.get('catches', []), fMarks = {}, cur = null;
 const chipRow = (el, list, key) => { el.innerHTML = list.map(s => '<button class="chip" data-v="' + esc(s) + '">' + esc(s) + '</button>').join('');
   el.onclick = e => { const b = e.target.closest('.chip'); if (!b || !cur) return; cur[key] = cur[key] === b.dataset.v ? '' : b.dataset.v; paintChips(); saveC(); }; };
-chipRow($('fSp'), SPECIE, 'sp'); chipRow($('fTec'), TECNICHE, 'tec');
+const SPECIE_D = ['Black bass','Luccio','Persico reale','Cavedano','Scardola','Trota','Lucioperca','Siluro','Carpa','Coregone','Agone','Alborella','Tinca','Anguilla','Altro'];
+const specieList = (extra, acq) => { const l = ((acq || waterType()) === 'dolce' ? SPECIE_D : SPECIE).slice(); if (extra && !l.includes(extra)) l.splice(l.length - 1, 0, extra); return l; };
+chipRow($('fSp'), specieList(), 'sp'); chipRow($('fTec'), TECNICHE, 'tec');
 function paintChips(){ [['fSp','sp'],['fTec','tec']].forEach(([id,k]) => $(id).querySelectorAll('.chip').forEach(b => b.classList.toggle('on', cur && cur[k] === b.dataset.v))); }
 function saveC(){ S.set('catches', catches); }
 function wxText(c){ const w = c.w; if (!w) return 'Meteo: da recuperare appena c\'è rete';
@@ -572,17 +580,17 @@ function editCatch(id){
   const d = new Date(cur.t);
   $('fWhen').textContent = d.toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + ' · ' + dm(cur.lat,true) + ' ' + dm(cur.lng,false) + ' · ' + MOON[cur.moon] + ' · ' + wxText(cur);
   $('fN').value = cur.n; $('fKg').value = cur.kg; $('fDep').value = cur.depth; $('fNote').value = cur.note;
-  paintChips(); open('shFish');
+  chipRow($('fSp'), specieList(cur.sp, cur.acq), 'sp'); paintChips(); open('shFish');
 }
 ['fN','fKg','fDep','fNote'].forEach(id => $(id).addEventListener('input', () => { if (!cur) return;
   cur.n = Math.max(1, +$('fN').value || 1); cur.kg = $('fKg').value; cur.depth = $('fDep').value; cur.note = $('fNote').value; saveC(); }));
 function snapNow(){
   if (!last) return null; const t = Date.now();
   return {t, lat:+last.p.lat.toFixed(6), lng:+last.p.lng.toFixed(6), sog: sogF ? +(sogF*KN).toFixed(1) : null, sid: sess ? sess.id : null, pid: pact ? pact.id : null,
-          tec: pact ? TIPI[tp(pact)].n : S.get('lastTec', '')};
+          tec: pact ? TIPI[tp(pact)].n : S.get('lastTec', ''), acq: waterType()};
 }
 function makeCatch(sn, sp, n){
-  const c = {id: sn.t.toString(36), t:sn.t, lat:sn.lat, lng:sn.lng, sog:sn.sog, sp:sp || '', tec:sn.tec, n:n || 1, kg:'', depth:'', note:'', moon: moonIdx(sn.t), w:null, sess:sn.sid, pass:sn.pid};
+  const c = {id: sn.t.toString(36), t:sn.t, lat:sn.lat, lng:sn.lng, sog:sn.sog, sp:sp || '', tec:sn.tec, n:n || 1, kg:'', depth:'', note:'', moon: moonIdx(sn.t), w:null, sess:sn.sid, pass:sn.pid, acq:sn.acq};
   while (catches.some(x => x.id === c.id)) c.id += 'x';
   catches.push(c); saveC(); fishMark(c); getWx(c); trackInfo();
   if (navigator.vibrate) navigator.vibrate(120);
@@ -591,10 +599,12 @@ function makeCatch(sn, sp, n){
 
 // ---------- Ruota rapida delle specie (tocca Pesce, trascina, molla)
 const RUOTA = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Gallinella','Tonno','Palamita','Serra'];
+const RUOTA_D = ['Black bass','Luccio','Persico reale','Cavedano','Scardola','Trota','Lucioperca'];
 const SLOTS = [3, 4, 2, 5, 1, 6, 0];   // la più pescata sta a sinistra del pollice, le altre a ventaglio
 function ruotaSpecie(){
-  const pool = RUOTA.concat(SPECIE.filter(x => !RUOTA.includes(x) && x !== 'Altro')), d0 = ymd(new Date()), sc = {}, oggi = {};
-  pool.forEach((x, i) => { sc[x] = -(i < RUOTA.length ? i : 100 + i); oggi[x] = 0; });
+  const dol = waterType() === 'dolce', base = dol ? RUOTA_D : RUOTA, all = dol ? SPECIE_D : SPECIE;
+  const pool = base.concat(all.filter(x => !base.includes(x) && x !== 'Altro')), d0 = ymd(new Date()), sc = {}, oggi = {};
+  pool.forEach((x, i) => { sc[x] = -(i < base.length ? i : 100 + i); oggi[x] = 0; });
   catches.forEach(c => { if (!(c.sp in sc)) return; const q = c.n || 1, isToday = ymd(new Date(c.t)) === d0; sc[c.sp] += q * (isToday ? 1000 : 1); if (isToday) oggi[c.sp] += q; });
   return pool.sort((a, b) => sc[b] - sc[a]).slice(0, 7).map(x => ({name:x, today:oggi[x]}));
 }
@@ -766,7 +776,12 @@ function open(id){ close(); $(id).hidden = false; if (id === 'shRoute') legs(); 
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { if (b.closest('#shRoute')) { editing = false; $('bRoute').classList.remove('on'); } close(); });
 $('bMenu').onclick = () => open('shMenu');
 $('mAna').onclick = () => open('shAna');
-function menuInfo(){ $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
+function waterInfo(){ const am = set.acqua || 'auto';
+  $('wAuto').classList.toggle('on', am === 'auto'); $('wMare').classList.toggle('on', am === 'mare'); $('wDolce').classList.toggle('on', am === 'dolce');
+  $('wInfo').textContent = 'In uso: ' + (waterType() === 'dolce' ? 'acqua dolce, specie di lago' : 'mare') + (am === 'auto' ? ' (riconosciuto dalla posizione)' : '') + '. Cambia le specie e disattiva il limite dalla costa.'; }
+function waterSet(m){ set.acqua = m; S.set('set', set); chipRow($('fSp'), specieList(), 'sp'); if (last) coastShow(last.p); menuInfo(); }
+$('wAuto').onclick = () => waterSet('auto'); $('wMare').onclick = () => waterSet('mare'); $('wDolce').onclick = () => waterSet('dolce');
+function menuInfo(){ waterInfo(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
   $('sessBox').innerHTML = sessList();
   $('mInfo').textContent = 'Uscite: ' + sessions.length + ' · Catture: ' + catches.length + ' · I dati restano su questo telefono: fai un backup ogni tanto.'; }
