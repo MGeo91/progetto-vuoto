@@ -714,7 +714,7 @@ function ruotaSpecie(){
   const dol = waterType() === 'dolce', base = dol ? RUOTA_D : RUOTA, all = dol ? SPECIE_D : SPECIE;
   const pool = base.concat(all.filter(x => !base.includes(x) && x !== 'Altro')), d0 = ymd(new Date()), sc = {}, oggi = {};
   pool.forEach((x, i) => { sc[x] = -(i < base.length ? i : 100 + i); oggi[x] = 0; });
-  fishes().forEach(c => { if (!(c.sp in sc)) return; const q = c.n || 1, isToday = ymd(new Date(c.t)) === d0; sc[c.sp] += q * (isToday ? 1000 : 1); if (isToday) oggi[c.sp] += q; });
+  fishes().forEach(c => { if (!(c.sp in sc)) return; const q = c.n || 1, isToday = !!sess && c.sess === sess.id; sc[c.sp] += q * (isToday ? 1000 : 1); if (isToday) oggi[c.sp] += q; });
   return pool.sort((a, b) => sc[b] - sc[a]).slice(0, 7).map(x => ({name:x, today:oggi[x]}));
 }
 const fb = $('bFish'), wheel = $('wheel'), SVGNS = 'http://www.w3.org/2000/svg';
@@ -1088,7 +1088,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-10 · scoppio al Fatto 2';
+const VER = '2026-12-10 · contatore per uscita';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
