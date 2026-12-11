@@ -75,6 +75,8 @@ th{color:var(--dim);font-weight:600}
 .wx{font-size:15px;color:var(--dim);margin-top:4px}
 #driftCell{position:relative;grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #driftCell[hidden]{display:none}
+#windRow{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;padding:2px 10px 3px;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#windRow[hidden]{display:none}#windRow .k{color:var(--dim);font-size:13px}#windRow b{font-size:22px;font-weight:700}#windRow.w1 b{color:var(--amb)}#windRow.w2 b{color:var(--red)}
 #driftCell .val{font-size:clamp(18px,5.2vw,28px)}
 #driftCell .lab{font-size:12px}
 .dx{position:absolute;right:2px;top:0;width:34px;height:34px;border:0;background:none;color:var(--dim);font-size:22px;cursor:pointer}
@@ -156,6 +158,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
   <div class="cell"><div class="lab">GPS</div><div class="val" id="gpsv" style="font-size:clamp(18px,5vw,26px)">attesa</div><div class="sub" id="trk">nessuna uscita</div></div>
   <div class="cell"><div class="lab" id="wLab">Prossimo WPT</div><div class="val" id="wpt">—</div><div class="sub" id="wSub">nessuna rotta</div></div>
   <div class="cell" id="driftCell" hidden></div>
+  <div class="cell" id="windRow" hidden></div>
 </div>
 
 <svg id="wheel" class="wh" hidden></svg>
@@ -906,6 +909,25 @@ async function getWxS(s){   // meteo dell'uscita: ora e posto di partenza
     s.w = w; sessStore(); if (sumCur === s && !$('shSum').hidden) $('sumBody').innerHTML = sessSummary(s);
   } finally { wxBusy.delete(s.id); }
 }
+let lw = S.get('lwind', null), lwBusy = false;
+function lwShow(){
+  const el = $('windRow'), age = lw ? Date.now() - lw.t : 1e12;
+  if (!lw || age > 3*3600000){ el.hidden = true; return; }
+  const w = lw.w, old = age > 30*60000;
+  el.hidden = false; el.className = 'cell ' + (w.wind >= 20 ? 'w2' : w.wind >= 14 ? 'w1' : '');
+  el.innerHTML = '<span class="k">Vento</span><b>' + w.wind + '</b><span class="k">kn</span><span>' + windName(w.dir) + '</span><span class="k">da ' + deg3(w.dir) + (w.gust != null ? ' · raff. ' + w.gust : '') + (old ? ' · ' + Math.round(age/60000) + ' min fa' : '') + '</span>';
+}
+let lwTry = 0;
+async function liveWind(force){
+  if (lwBusy || !last || (!force && ((lw && Date.now() - lw.t < 10*60000) || Date.now() - lwTry < 60000))) return;
+  lwBusy = true; lwTry = Date.now();
+  try {
+    const a = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + last.p.lat.toFixed(3) + '&longitude=' + last.p.lng.toFixed(3) + '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn')).json();
+    const c = a.current; if (c && c.wind_speed_10m != null){ lw = {t:Date.now(), w:{wind:Math.round(c.wind_speed_10m), dir:c.wind_direction_10m, gust:c.wind_gusts_10m != null ? Math.round(c.wind_gusts_10m) : null}}; S.set('lwind', lw); }
+  } catch(e){} finally { lwBusy = false; lwShow(); }
+}
+setInterval(() => { liveWind(); lwShow(); }, 30000); setTimeout(liveWind, 3000); lwShow();
+window.addEventListener('online', () => liveWind(true));
 const wxRetry = () => { catches.filter(c => !c.w && Date.now()-c.t > 0 && Date.now()-c.t < 80*86400000).forEach(getWx);
   sessions.concat(sess ? [sess] : []).filter(x => !x.w && Date.now()-x.start < 80*86400000).forEach(getWxS); };
 window.addEventListener('online', wxRetry);
@@ -1148,7 +1170,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-11 · nome del vento';
+const VER = '2026-12-11 · vento in tempo reale';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
@@ -1159,7 +1181,7 @@ const applyDay = () => document.body.classList.toggle('day', set.day);
 $('mDay').onclick = () => { set.day = !set.day; S.set('set', set); applyDay(); menuInfo(); }; applyDay();
 async function lockScreen(){ try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', menuInfo); } catch(e){ say('Questo browser non tiene lo schermo acceso.', 3000); } menuInfo(); }
 $('mWake').onclick = () => { if (wake && !wake.released){ wake.release(); wake = null; S.set('wake', false); menuInfo(); } else { S.set('wake', true); lockScreen(); } };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (S.get('wake', false)) lockScreen(); wxRetry(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ if (S.get('wake', false)) lockScreen(); wxRetry(); liveWind(); } });
 
 // ---------- Ogni nuovo punto (GPS o simulatore)
 function onFix(c, t){
