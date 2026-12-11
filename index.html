@@ -1064,12 +1064,17 @@ map.on('click', e => {
 });
 
 // segnalini dei pesci: vicini / tutti / solo uscita in corso / nessuno
-function fishVis(c){ const m = set.fv || 'auto'; if (m === 'none') return false; if (m === 'all') return true; const inS = !!(sess && c.sess === sess.id); return m === 'out' ? inS : (inS || map.getZoom() >= 14); }
+let fvK = '', fvV = false;
+function fishNear(){   // true quando la scala della mappa è 0.1 NM o meno (stessa misura della scala in basso)
+  const z = map.getZoom(), la = Math.round(map.getCenter().lat * 20), k = z + '|' + la; if (k === fvK) return fvV;
+  const s = map.getSize(), y = s.y / 2, nm100 = map.distance(map.containerPointToLatLng([0, y]), map.containerPointToLatLng([100, y])) / NM; fvK = k; return fvV = nm100 * 1.4 < 0.2;
+}
+function fishVis(c){ const m = set.fv || 'auto'; if (m === 'none') return false; if (m === 'all') return true; if (m === 'out') return !!(sess && c.sess === sess.id); return fishNear(); }
 function fishVisSync(){ catches.forEach(c => { const m = fMarks[c.id]; if (!m) return; const v = fishVis(c); if (v && !map.hasLayer(m)) m.addTo(map); else if (!v && map.hasLayer(m)) m.remove(); }); }
 map.on('zoomend', fishVisSync); $('bTrack').addEventListener('click', () => setTimeout(fishVisSync, 600)); setInterval(() => { fishVisSync(); heatReq(); }, 30000);
 
 // finestra impostazioni
-const FV = [['auto','Vicini'],['all','Tutti'],['out','Solo uscita in corso'],['none','Nessuno']], FVN = {auto:'I pesci compaiono solo avvicinandoti con lo zoom; quelli dell\'uscita in corso si vedono sempre.', all:'Tutti i pesci sempre visibili.', out:'Solo i pesci dell\'uscita in corso.', none:'Nessun segnalino: restano le zone e la scheda al tocco.'};
+const FV = [['auto','Da 0.1 NM'],['all','Tutti'],['out','Solo uscita in corso'],['none','Nessuno']], FVN = {auto:'I pesci compaiono solo con la mappa ingrandita fino a 0.1 NM sulla scala in basso (o meno). Più lontano restano solo le zone.', all:'Tutti i pesci sempre visibili.', out:'Solo i pesci dell\'uscita in corso.', none:'Nessun segnalino: restano le zone e la scheda al tocco.'};
 const PERS = [[0,'Sempre'],[30,'30 giorni'],[90,'90 giorni'],[-1,'Quest\'anno']];
 function heatUI(){
   const fc = fishes(), mk = (el, items, cur, key) => { el.innerHTML = items.map(([v, l]) => '<button class="chip' + (v === cur ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(l) + '</button>').join(''); el.dataset.k = key; };
@@ -1359,7 +1364,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-11 · zone pescose';
+const VER = '2026-12-11 · pesci da 0.1 NM';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
