@@ -507,7 +507,7 @@ function trackInfo(){
   $('bTrack').lastChild.textContent = sess ? 'Stop' : 'Uscita';
   $('trk').textContent = sess ? '● ' + dur(sessMs(sess)) + ' · ' + (trackLen()/NM).toFixed(1) + ' NM' : 'nessuna uscita';
 }
-setInterval(() => { if (sess) trackInfo(); }, 30000);
+setInterval(() => { if (sess){ trackInfo(); if (!sess.w) getWxS(sess); } }, 30000);
 function trackAdd(p, t){
   if (!sess) return; const l = track[track.length-1], kn = sogF ? +(sogF*KN).toFixed(1) : null;
   if (kn != null && kn > (sess.max||0) && kn < 60) sess.max = kn;
@@ -516,11 +516,21 @@ function trackAdd(p, t){
   if (track.length % 5 === 0) sessStore(); trackInfo();
 }
 let sumCur = null;
+function wxRows(s){
+  const w = s.w; if (!w) return '<tr><td>Meteo</td><td>da recuperare appena c\'è rete</td></tr>';
+  const tr = w.ptrend == null ? '' : w.ptrend <= -1 ? ' · in calo' : w.ptrend >= 1 ? ' · in salita' : ' · stabile';
+  return '<tr><td>Vento</td><td>' + w.wind + ' kn da ' + deg3(w.dir) + (w.gust != null ? ' (raff. ' + w.gust + ')' : '') + '</td></tr>' +
+    '<tr><td>Pressione</td><td>' + w.press + ' hPa' + tr + '</td></tr>' +
+    '<tr><td>Aria · acqua</td><td>' + w.temp + '°C' + (w.sst != null ? ' · ' + w.sst + '°C' : '') + '</td></tr>' +
+    (w.wave != null ? '<tr><td>Onda</td><td>' + w.wave + ' m</td></tr>' : '') +
+    (w.cloud != null ? '<tr><td>Nuvole</td><td>' + Math.round(w.cloud) + '%</td></tr>' : '');
+}
 function sessSummary(s){
   sumCur = s; const cs = fishes().filter(c => c.sess === s.id), ev = catches.filter(c => c.sess === s.id && !isC(c)), n = cs.reduce((a,c) => a+(c.n||1), 0), d = s.dist ?? lenOf(s.track), ms = sessMs(s), h = ms/3600000, psn = Object.entries(passes.filter(p => p.sess === s.id && p.end).reduce((m, p) => { const n = TIPI[tp(p)].n; m[n] = (m[n] || 0) + 1; return m; }, {})).map(([k, v]) => k + ' ' + v).join(' · ');
   const sp = {}; cs.forEach(c => { const k = c.sp || 'non indicata'; sp[k] = (sp[k]||0) + (c.n||1); });
   return '<table><tbody>' +
     '<tr><td>Partenza</td><td>' + new Date(s.start).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + '</td></tr>' +
+    '<tr><td>Luna</td><td>' + MOON[moonIdx(s.start)] + '</td></tr>' + wxRows(s) +
     '<tr><td>Durata</td><td>' + dur(ms) + '</td></tr>' +
     '<tr><td>Percorso</td><td>' + fmtNm(d) + ' NM</td></tr>' +
     '<tr><td>Velocità media / max</td><td>' + (h > 0 ? (d/NM/h).toFixed(1) : '—') + ' / ' + (s.max ?? '—') + ' kn</td></tr>' +
@@ -532,7 +542,7 @@ function sessSummary(s){
 $('bTrack').onclick = () => {
   if (!sess){
     sess = {id: 's' + Date.now().toString(36), start: Date.now(), track: [], max: 0}; track = sess.track; tLine.setLatLngs([]); pastLine.setLatLngs([]);
-    if (last) trackAdd(last.p, Date.now()); sessStore(); trackInfo(); say('Uscita avviata: registro rotta, tempo e catture. In culo alla balena!', 3500); return;
+    if (last) trackAdd(last.p, Date.now()); sessStore(); trackInfo(); getWxS(sess); say('Uscita avviata: registro rotta, tempo e catture. In culo alla balena!', 3500); return;
   }
   $('sumTitle').textContent = 'Uscita in corso'; $('sumBody').innerHTML = sessSummary(sess); obsShow(sess); open('shSum');
 };
@@ -869,21 +879,35 @@ function boom(n){
 
 // meteo e mare all'ora della cattura (Open-Meteo, gratuito)
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1,2) + '-' + pad(d.getDate(),2);
-async function getWx(c){
-  const d = new Date(c.t), day = ymd(d), q = 'latitude=' + c.lat + '&longitude=' + c.lng + '&timezone=auto&start_date=' + day + '&end_date=' + day;
+async function wxFetch(t, lat, lng){
+  const d = new Date(t), day = ymd(d), q = 'latitude=' + lat + '&longitude=' + lng + '&timezone=auto&start_date=' + day + '&end_date=' + day;
   try {
     const a = await (await fetch('https://api.open-meteo.com/v1/forecast?' + q + '&hourly=temperature_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover&wind_speed_unit=kn')).json();
-    const h = a.hourly.time.findIndex(x => +x.slice(11,13) === d.getHours()); if (h < 0) return;
+    const h = a.hourly.time.findIndex(x => +x.slice(11,13) === d.getHours()); if (h < 0) return null;
     const w = {wind: Math.round(a.hourly.wind_speed_10m[h]), gust: Math.round(a.hourly.wind_gusts_10m[h]), dir: a.hourly.wind_direction_10m[h],
                press: Math.round(a.hourly.pressure_msl[h]), temp: Math.round(a.hourly.temperature_2m[h]), cloud: a.hourly.cloud_cover[h], wave:null, sst:null};
     const p0 = a.hourly.pressure_msl[Math.max(0, h-3)]; w.ptrend = +(a.hourly.pressure_msl[h] - p0).toFixed(1);
     try { const m = await (await fetch('https://marine-api.open-meteo.com/v1/marine?' + q + '&hourly=wave_height,sea_surface_temperature')).json();
       const k = m.hourly.time.findIndex(x => +x.slice(11,13) === d.getHours());
       if (k >= 0){ w.wave = m.hourly.wave_height[k]; w.sst = m.hourly.sea_surface_temperature[k] != null ? Math.round(m.hourly.sea_surface_temperature[k]*10)/10 : null; } } catch(e){}
-    c.w = w; saveC(); if (cur === c && !$('shFish').hidden) editCatch(c.id);
-  } catch(e){}
+    return w;
+  } catch(e){ return null; }
 }
-const wxRetry = () => catches.filter(c => !c.w && Date.now()-c.t > 0 && Date.now()-c.t < 80*86400000).forEach(getWx);
+async function getWx(c){
+  const w = await wxFetch(c.t, c.lat, c.lng); if (!w) return;
+  c.w = w; saveC(); if (cur === c && !$('shFish').hidden) editCatch(c.id);
+}
+const wxBusy = new Set();
+async function getWxS(s){   // meteo dell'uscita: ora e posto di partenza
+  const p = s.track && s.track[0]; if (!p || s.w || wxBusy.has(s.id)) return;
+  wxBusy.add(s.id);
+  try { const w = await wxFetch(s.start, p[0], p[1]); if (!w) return;
+    s.w = w; sessStore(); if (sumCur === s && !$('shSum').hidden) $('sumBody').innerHTML = sessSummary(s);
+  } finally { wxBusy.delete(s.id); }
+}
+const wxRetry = () => { catches.filter(c => !c.w && Date.now()-c.t > 0 && Date.now()-c.t < 80*86400000).forEach(getWx);
+  sessions.concat(sess ? [sess] : []).filter(x => !x.w && Date.now()-x.start < 80*86400000).forEach(getWxS); };
+window.addEventListener('online', wxRetry);
 
 // ---------- Analisi
 function analysis(){
@@ -1123,7 +1147,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-10 · segnali in finestra a parte';
+const VER = '2026-12-11 · luna e meteo nell\'uscita';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
