@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#05090f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Plotter">
 <title>Plotter di bordo</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap">
@@ -240,6 +246,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
     <button class="chip" id="mAna">Analisi catture</button>
     <button class="chip" id="mMk">Segnali</button>
     <button class="chip" id="mWf">Vento in mappa</button>
+    <button class="chip" id="mInst" hidden>Installa app</button>
   </div>
   <h3>Limite dalla costa</h3>
   <div class="row">
@@ -1200,7 +1207,14 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-11 · vento in mappa';
+const VER = '2026-12-11 · installabile';
+// Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
+let instEv = null;
+const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!isApp()) $('mInst').hidden = false; });
+window.addEventListener('appinstalled', () => { instEv = null; $('mInst').hidden = true; say('App installata: la trovi tra le app del telefono.', 4000); });
+$('mInst').onclick = async () => { if (!instEv) return; instEv.prompt(); try { await instEv.userChoice; } catch(e){} instEv = null; $('mInst').hidden = true; };
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ $('mWf').classList.toggle('on', wfx.on); waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
