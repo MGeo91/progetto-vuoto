@@ -81,6 +81,10 @@ th{color:var(--dim);font-weight:600}
 .wx{font-size:15px;color:var(--dim);margin-top:4px}
 #driftCell{position:relative;grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #driftCell[hidden]{display:none}
+.zb{display:grid;grid-template-columns:112px 1fr 30px;align-items:center;gap:8px;margin:4px 0;font-size:15px}.zb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zb i{display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.85}.zb em{font-style:normal;color:var(--dim);text-align:right}
+.zm{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end;height:64px;margin:6px 0}.zm div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}.zm b{display:block;width:100%;background:var(--acc);opacity:.85;border-radius:3px 3px 0 0;min-height:0}.zm small{font-size:11px;color:var(--dim);margin-top:2px}
+#zBody details{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}#zBody summary{cursor:pointer;font:700 17px Rajdhani,sans-serif;color:var(--acc);padding:4px 0}#zBody h4{margin:12px 0 2px;font:700 15px Rajdhani,sans-serif;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.hleg{height:10px;border-radius:5px;margin:8px 0 2px;background:linear-gradient(90deg,rgba(0,110,255,.5),rgba(34,228,255,.75),rgba(120,255,120,.8),rgba(255,225,60,.85),rgba(255,130,40,.9),rgba(255,40,110,.95))}.hlab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
 #windRow{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;padding:2px 10px 3px;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #windRow[hidden]{display:none}#windRow .k{color:var(--dim);font-size:13px}#windRow b{font-size:22px;font-weight:700}#windRow.w1 b{color:var(--amb)}#windRow.w2 b{color:var(--red)}
 #driftCell .val{font-size:clamp(18px,5.2vw,28px)}
@@ -228,6 +232,28 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
   <div class="act"><button class="big ghost" id="dUndo">Togli ultimo</button><button class="big danger" id="dCancel">Annulla</button><button class="big" id="dDone">Fatto</button></div>
 </div>
 
+<!-- Zone pescose -->
+<div class="sheet" id="shHeat" hidden>
+  <h2><span>Zone pescose</span><button class="x" data-close>×</button></h2>
+  <div class="chips"><button class="chip" id="hOn">Mostra le zone sulla mappa</button></div>
+  <h3>Cosa colora</h3>
+  <div class="chips"><button class="chip" id="hMc">Catture</button><button class="chip" id="hMr">Resa</button></div>
+  <div class="note" id="hNote"></div>
+  <div class="hleg"></div><div class="hlab"><span>poche</span><span>molte</span></div>
+  <h3>Filtri</h3>
+  <div class="note">Specie</div><div class="chips" id="hSp"></div>
+  <div class="note">Tecnica</div><div class="chips" id="hTec"></div>
+  <div class="note">Periodo</div><div class="chips" id="hPer"></div>
+  <h3>Segnalini dei pesci</h3>
+  <div class="chips" id="hFv"></div>
+  <div class="note" id="hFvN"></div>
+  <div class="note">Tocca la mappa su una zona colorata per vedere i dettagli di quel punto.</div>
+</div>
+<div class="sheet" id="shZone" hidden>
+  <h2><span id="zTitle">Zona</span><button class="x" data-close>×</button></h2>
+  <div id="zBody"></div>
+</div>
+
 <!-- Segnali: elenco -->
 <div class="sheet" id="shMkL" hidden>
   <h2><span>Segnali</span><button class="x" data-close>×</button></h2>
@@ -246,6 +272,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
     <button class="chip" id="mAna">Analisi catture</button>
     <button class="chip" id="mMk">Segnali</button>
     <button class="chip" id="mWf">Vento in mappa</button>
+    <button class="chip" id="mHeat">Zone pescose</button>
     <button class="chip" id="mInst" hidden>Installa app</button>
   </div>
   <div class="note" id="iosHint" hidden style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--fg)">
@@ -514,13 +541,14 @@ $('rShare').onclick = async () => {
 
 // ---------- Uscita di pesca (sessione): traccia, tempo, velocità, catture
 let sess = S.get('sess', null), sessions = S.get('sessions', []);
+let hVer = 0;
 let track = sess ? sess.track : [], tLine = L.polyline(track.map(t => [t[0], t[1]]), {color:'#22e4ff', weight:3, opacity:.8, interactive:false}).addTo(map);
 let pastLine = L.polyline([], {color:'#22e4ff', weight:3, opacity:.45, dashArray:'2 6', interactive:false}).addTo(map);
 function lenOf(tr){ let d = 0; for (let i = 1; i < tr.length; i++) d += map.distance([tr[i-1][0], tr[i-1][1]], [tr[i][0], tr[i][1]]); return d; }
 const trackLen = () => lenOf(track);
 const sessMs = s => { const tr = s.track, span = tr.length > 1 ? tr[tr.length-1][2] - tr[0][2] : 0; return Math.max((s.end||Date.now()) - s.start, span); };
 const dur = ms => { const m = Math.round(ms/60000); return Math.floor(m/60) + 'h' + pad(m%60, 2); };
-function sessStore(){ try { localStorage.setItem('pb-sess', JSON.stringify(sess)); localStorage.setItem('pb-sessions', JSON.stringify(sessions)); }
+function sessStore(){ hVer++; try { localStorage.setItem('pb-sess', JSON.stringify(sess)); localStorage.setItem('pb-sessions', JSON.stringify(sessions)); }
   catch(e){ say('Memoria del telefono piena: fai un backup e cancella le uscite vecchie.', 6000); } }
 function trackInfo(){
   $('bTrack').classList.toggle('on', !!sess);
@@ -623,7 +651,7 @@ const tp = p => p.tipo || 'scarroccio';
 let refOff = false;
 const prevRef = () => { const p = passes.slice().reverse().find(q => TIPI[tp(q)].ref); return p && p.end && p.pts.length > 1 && Date.now() - p.end < 4*3600000 ? p : null; };
 const activeRef = () => pact ? (passes.find(q => q.id === pact.refId) || null) : (refOff ? null : prevRef());
-function pSave(){ S.set('passes', passes); S.set('pact', pact); }
+function pSave(){ hVer++; S.set('passes', passes); S.set('pact', pact); }
 function xtrack(p, pts){ // distanza (m) dalla linea e lato rispetto al verso di marcia
   const k = Math.cos(p.lat/R2D)*111320, ky = 110574; let best = Infinity, side = 0;
   for (let i = 1; i < pts.length; i++){
@@ -731,14 +759,15 @@ const SPECIE_D = ['Black bass','Luccio','Persico reale','Cavedano','Scardola','T
 const specieList = (extra, acq) => { const l = ((acq || waterType()) === 'dolce' ? SPECIE_D : SPECIE).slice(); if (extra && !l.includes(extra)) l.splice(l.length - 1, 0, extra); return l; };
 chipRow($('fSp'), specieList(), 'sp'); chipRow($('fTec'), TECNICHE, 'tec');
 function paintChips(){ [['fSp','sp'],['fTec','tec']].forEach(([id,k]) => $(id).querySelectorAll('.chip').forEach(b => b.classList.toggle('on', cur && cur[k] === b.dataset.v))); }
-function saveC(){ S.set('catches', catches); }
+function saveC(){ hVer++; S.set('catches', catches); try { heatReq(); } catch(e){} }
 function wxText(c){ const w = c.w; if (!w) return 'Meteo: da recuperare appena c\'è rete';
   return 'Vento ' + w.wind + ' kn da ' + deg3(w.dir) + ' ' + windName(w.dir) + ' · ' + w.press + ' hPa · aria ' + w.temp + '°C' + (w.sst!=null ? ' · acqua ' + w.sst + '°C' : '') + (w.wave!=null ? ' · onda ' + w.wave + ' m' : ''); }
 const FISH_SVG = '<svg viewBox="0 0 34 22"><path d="M2 11C8 1.5 19 1.5 25 8.5L32.5 3.5V18.5L25 13.5C19 20.5 8 20.5 2 11Z" fill="currentColor" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="1.5" fill="#000"/><path d="M15 6.5C17 9 17 13 15 15.5" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1.2"/></svg>';
 const ANCH_SVG = col => '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><g id="a"><circle cx="12" cy="5" r="2.6"/><path d="M12 7.6V21M7.5 11H16.5M4 14C4.5 18.5 8 21 12 21S19.5 18.5 20 14M2.8 15.6L4 13.6L6 15M22 15.6L20 13.6L18 15"/></g></svg>'.replace('<g id="a">', '<g stroke="#fff" stroke-width="4.6">') .replace('</g></svg>', '</g><g stroke="' + col + '" stroke-width="2.2"><circle cx="12" cy="5" r="2.6"/><path d="M12 7.6V21M7.5 11H16.5M4 14C4.5 18.5 8 21 12 21S19.5 18.5 20 14M2.8 15.6L4 13.6L6 15M22 15.6L20 13.6L18 15"/></g></svg>');
 function fishMark(c){
   if (fMarks[c.id]) fMarks[c.id].remove();
-  const m = L.marker([c.lat, c.lng], {icon:L.divIcon({className:'', iconSize:[34,22], iconAnchor:[17,11], html:'<div class="fishm e-' + (c.esito || 'cattura') + '">' + FISH_SVG + '</div>'})}).addTo(map);
+  const m = L.marker([c.lat, c.lng], {icon:L.divIcon({className:'', iconSize:[34,22], iconAnchor:[17,11], html:'<div class="fishm e-' + (c.esito || 'cattura') + '">' + FISH_SVG + '</div>'})});
+  if (fishVis(c)) m.addTo(map);
   m.on('click', () => editCatch(c.id)); fMarks[c.id] = m;
 }
 let freshId = null, esito0 = 'cattura';
@@ -945,6 +974,120 @@ async function liveWind(force){
 }
 setInterval(() => { liveWind(); lwShow(); }, 30000); setTimeout(liveWind, 3000); lwShow();
 window.addEventListener('online', () => liveWind(true));
+// ---------- Zone pescose: velo di calore dalle catture (conteggio o resa per ora passata)
+const HC = 250, HR = 420, ZR = 350;   // lato cella, raggio della sfumatura, raggio della scheda zona (metri)
+const heat = Object.assign({on:true, mode:'cat', sp:'', tec:'', per:0}, set.heat || {});
+const heatSave = () => { set.heat = {on:heat.on, mode:heat.mode, sp:heat.sp, tec:heat.tec, per:heat.per}; S.set('set', set); };
+const perFrom = () => heat.per === -1 ? new Date(new Date().getFullYear(), 0, 1).getTime() : heat.per ? Date.now() - heat.per * 86400000 : 0;
+const heatOk = c => isC(c) && c.lat != null && c.t >= perFrom() && (!heat.sp || c.sp === heat.sp) && (!heat.tec || c.tec === heat.tec);
+let hCache = null;
+function heatData(){
+  const key = [heat.sp, heat.tec, heat.per, hVer, catches.length].join('|');
+  if (hCache && hCache.key === key) return hCache;
+  const cs = catches.filter(heatOk), lat0 = cs.length ? cs[0].lat : map.getCenter().lat, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
+  const cell = (lat, lng) => [Math.floor(lng * kx / HC), Math.floor(lat * ky / HC)], mid = (ix, iy) => [(iy + .5) * HC / ky, (ix + .5) * HC / kx];
+  const M = new Map(), get = (ix, iy) => { const k = ix + ',' + iy; let o = M.get(k); if (!o){ o = {ix, iy, c:0, e:0}; M.set(k, o); } return o; };
+  cs.forEach(c => { const [ix, iy] = cell(c.lat, c.lng); get(ix, iy).c += c.n || 1; });
+  const from = perFrom(), addE = (pts, ok) => { for (let i = 0; i + 1 < pts.length; i++){ const dt = Math.min(pts[i+1][2] - pts[i][2], 120000); if (dt > 0 && pts[i][2] >= from && (!ok || ok(pts[i]))){ const [ix, iy] = cell(pts[i][0], pts[i][1]); get(ix, iy).e += dt / 1000; } } };
+  const all = passes.concat(pact ? [pact] : []), withP = new Set(all.map(p => p.sess));
+  all.forEach(p => { if (!heat.tec || TIPI[tp(p)].n === heat.tec) addE(p.pts); });
+  if (!heat.tec) sessions.concat(sess ? [sess] : []).forEach(x => { if (!withP.has(x.id)) addE(x.track, q => q[3] == null || q[3] <= 8); });
+  const cells = []; let mx = 0;
+  M.forEach(o => { const [la, ln] = mid(o.ix, o.iy); o.lat = la; o.lng = ln;
+    if (o.c > 0){ o.v = heat.mode === 'res' ? o.c / (o.e / 3600 + .5) : o.c; mx = Math.max(mx, o.v); cells.push(o); }
+    else if (o.e >= 1200) { o.b = true; cells.push(o); } });
+  return hCache = {key, cells, norm: Math.max(mx, heat.mode === 'res' ? 2 : 5), kx, ky};
+}
+const effNear = (D, p) => D.cells.reduce((a, o) => a + (map.distance([o.lat, o.lng], p) <= ZR ? o.e : 0), 0);
+const hPane = map.createPane('heat'); hPane.style.zIndex = 350; hPane.style.pointerEvents = 'none';
+const hCv = document.createElement('canvas'); hCv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; hPane.appendChild(hCv);
+const hOff = document.createElement('canvas');
+const HLUT = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 1; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
+  [[0,'rgba(0,80,255,0)'],[.1,'rgba(0,110,255,.4)'],[.33,'rgba(34,228,255,.65)'],[.58,'rgba(120,255,120,.75)'],[.78,'rgba(255,225,60,.82)'],[.9,'rgba(255,130,40,.88)'],[1,'rgba(255,40,110,.92)']].forEach(([o, col]) => gr.addColorStop(o, col));
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 1); return g.getImageData(0, 0, 256, 1).data; })();
+let hRaf = 0;
+function heatReq(){ if (!hRaf) hRaf = requestAnimationFrame(() => { hRaf = 0; heatDraw(); }); }
+function heatDraw(){
+  const sz = map.getSize(), w = sz.x, h = sz.y; if (!w || !h) return;
+  if (hCv.width !== w || hCv.height !== h){ hCv.width = w; hCv.height = h; }
+  const g = hCv.getContext('2d'); g.clearRect(0, 0, w, h); L.DomUtil.setPosition(hCv, map.containerPointToLayerPoint([0, 0]));
+  if (!heat.on) return;
+  const D = heatData(); if (!D.cells.length) return;
+  const k = .5, ow = Math.ceil(w * k), oh = Math.ceil(h * k); if (hOff.width !== ow || hOff.height !== oh){ hOff.width = ow; hOff.height = oh; }
+  const o = hOff.getContext('2d'); o.clearRect(0, 0, ow, oh);
+  const ce = map.getCenter(), a0 = map.latLngToContainerPoint(ce), a1 = map.latLngToContainerPoint([ce.lat, ce.lng + .01]), ppm = (a1.x - a0.x) / (.01 * 111320 * Math.cos(ce.lat * Math.PI / 180));
+  const R = Math.max(HR * ppm, 18);
+  for (const c of D.cells){
+    const q = map.latLngToContainerPoint([c.lat, c.lng]); if (q.x < -R || q.y < -R || q.x > w + R || q.y > h + R) continue;
+    if (c.b){ if (heat.mode !== 'res') continue; const gr = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, R * .8); gr.addColorStop(0, 'rgba(140,165,200,.2)'); gr.addColorStop(1, 'rgba(140,165,200,0)'); g.fillStyle = gr; g.fillRect(q.x - R, q.y - R, R * 2, R * 2); continue; }
+    const a = Math.min(1, Math.pow(c.v / D.norm, .75)) * .9, x = q.x * k, y = q.y * k, r = R * k, gr = o.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(0,0,0,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); o.fillStyle = gr; o.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const im = o.getImageData(0, 0, ow, oh), d = im.data;
+  for (let i = 0; i < d.length; i += 4){ const a = d[i+3]; if (a){ const j = a * 4; d[i] = HLUT[j]; d[i+1] = HLUT[j+1]; d[i+2] = HLUT[j+2]; d[i+3] = HLUT[j+3]; } }
+  o.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(hOff, 0, 0, ow, oh, 0, 0, w, h);
+}
+map.on('move moveend zoomend resize viewreset', heatReq); map.on('zoomstart', () => { hCv.style.visibility = 'hidden'; }); map.on('zoomend', () => { hCv.style.visibility = ''; });
+
+// scheda della zona toccata
+let zRing = null;
+function zRingOff(){ if (zRing){ zRing.remove(); zRing = null; } }
+const cnt = (arr, f) => { const m = {}; arr.forEach(c => { const k = f(c); if (k == null || k === '') return; m[k] = (m[k] || 0) + (c.n || 1); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+const zbars = ent => { const mx = ent.length ? ent[0][1] : 1; return ent.map(([k, v]) => '<div class="zb"><span>' + esc(k) + '</span><i style="width:' + Math.max(4, Math.round(v / mx * 100)) + '%"></i><em>' + v + '</em></div>').join(''); };
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+function zoneShow(list, sec, p){
+  const n = nOf(list), ses = new Set(list.map(c => c.sess).filter(Boolean)).size, last_ = list.reduce((a, c) => Math.max(a, c.t), 0);
+  const row = (a, b) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>';
+  const wx = list.filter(c => c.w), mm = Array(12).fill(0); list.forEach(c => mm[new Date(c.t).getMonth()] += c.n || 1); const mxm = Math.max(...mm, 1);
+  const hr = c => { const h = new Date(c.t).getHours(); return h >= 5 && h < 8 ? 'Alba (5-8)' : h >= 8 && h < 12 ? 'Mattina (8-12)' : h >= 12 && h < 17 ? 'Pomeriggio (12-17)' : h >= 17 && h < 20 ? 'Tramonto (17-20)' : 'Sera e notte'; };
+  const pr = avg(wx.filter(c => c.w.press != null).map(c => c.w.press)), kn = avg(wx.filter(c => c.w.wind != null).map(c => c.w.wind)), sst = avg(wx.filter(c => c.w.sst != null).map(c => c.w.sst)), dep = avg(list.filter(c => +c.depth > 0).map(c => +c.depth)), kg = list.reduce((a, c) => a + (+c.kg || 0), 0);
+  $('zTitle').textContent = 'Zona · ' + n + (n === 1 ? ' pesce' : ' pesci');
+  $('zBody').innerHTML = '<table><tbody>' + row('Ultima cattura', new Date(last_).toLocaleDateString('it-IT', {day:'numeric', month:'long', year:'numeric'})) + row('Uscite', ses || '—') +
+    (sec > 0 ? row('Tempo passato qui', dur(sec * 1000) + (sec >= 1200 ? ' · ' + (n / (sec / 3600)).toFixed(1) + ' pesci/ora' : '')) : '') + '</tbody></table>' +
+    '<h4>Specie</h4>' + zbars(cnt(list, c => c.sp || 'Non indicata')) +
+    '<details><summary>Più dettagli</summary>' +
+    '<h4>Tecniche</h4>' + zbars(cnt(list, c => c.tec || 'Non indicata')) +
+    '<h4>Mesi</h4><div class="zm">' + mm.map((v, i) => '<div><b style="height:' + Math.round(v / mxm * 52) + 'px"></b><small>' + 'GFMAMGLASOND'[i] + '</small></div>').join('') + '</div>' +
+    '<h4>Ora del giorno</h4>' + zbars(cnt(list, hr)) +
+    '<h4>Luna</h4>' + zbars(cnt(list, c => MOON[c.moon != null ? c.moon : moonIdx(c.t)])) +
+    (wx.length ? '<h4>Vento</h4>' + zbars(cnt(wx, c => windName(c.w.dir))) + '<div class="note">Media ' + (kn != null ? kn.toFixed(0) + ' kn' : '—') + (pr != null ? ' · pressione ' + pr.toFixed(0) + ' hPa' : '') + (sst != null ? ' · acqua ' + sst.toFixed(1) + '°C' : '') + '</div>' : '') +
+    ((dep || kg) ? '<div class="note">' + (dep ? 'Fondale medio ' + dep.toFixed(0) + ' m' : '') + (dep && kg ? ' · ' : '') + (kg ? kg.toFixed(1) + ' kg in tutto' : '') + '</div>' : '') +
+    '<h4>Ultime catture</h4><div class="chips">' + list.slice().sort((a, b) => b.t - a.t).slice(0, 6).map(c => '<button class="chip zc" data-id="' + c.id + '">' + new Date(c.t).toLocaleDateString('it-IT', {day:'numeric', month:'short'}) + ' · ' + esc(c.sp || 'Pesce') + ((c.n || 1) > 1 ? ' ×' + c.n : '') + '</button>').join('') + '</div></details>';
+  open('shZone'); zRing = L.circle(p, {radius:ZR, color:'#22e4ff', weight:1.5, dashArray:'4 6', fill:false, interactive:false}).addTo(map);
+}
+$('zBody').onclick = e => { const b = e.target.closest('.zc'); if (b) editCatch(b.dataset.id); };
+map.on('click', e => {
+  if (!heat.on || editing || mkDraw) return;
+  const D = heatData(), p = e.latlng, list = catches.filter(c => heatOk(c) && map.distance([c.lat, c.lng], p) <= ZR), sec = effNear(D, p);
+  if (list.length) return zoneShow(list, sec, p);
+  if (sec >= 1200 && heat.mode === 'res') say('Zona battuta per ' + dur(sec * 1000) + ', nessuna cattura.', 3000);
+});
+
+// segnalini dei pesci: vicini / tutti / solo uscita in corso / nessuno
+function fishVis(c){ const m = set.fv || 'auto'; if (m === 'none') return false; if (m === 'all') return true; const inS = !!(sess && c.sess === sess.id); return m === 'out' ? inS : (inS || map.getZoom() >= 14); }
+function fishVisSync(){ catches.forEach(c => { const m = fMarks[c.id]; if (!m) return; const v = fishVis(c); if (v && !map.hasLayer(m)) m.addTo(map); else if (!v && map.hasLayer(m)) m.remove(); }); }
+map.on('zoomend', fishVisSync); $('bTrack').addEventListener('click', () => setTimeout(fishVisSync, 600)); setInterval(() => { fishVisSync(); heatReq(); }, 30000);
+
+// finestra impostazioni
+const FV = [['auto','Vicini'],['all','Tutti'],['out','Solo uscita in corso'],['none','Nessuno']], FVN = {auto:'I pesci compaiono solo avvicinandoti con lo zoom; quelli dell\'uscita in corso si vedono sempre.', all:'Tutti i pesci sempre visibili.', out:'Solo i pesci dell\'uscita in corso.', none:'Nessun segnalino: restano le zone e la scheda al tocco.'};
+const PERS = [[0,'Sempre'],[30,'30 giorni'],[90,'90 giorni'],[-1,'Quest\'anno']];
+function heatUI(){
+  const fc = fishes(), mk = (el, items, cur, key) => { el.innerHTML = items.map(([v, l]) => '<button class="chip' + (v === cur ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(l) + '</button>').join(''); el.dataset.k = key; };
+  $('hOn').classList.toggle('on', heat.on); $('hMc').classList.toggle('on', heat.mode === 'cat'); $('hMr').classList.toggle('on', heat.mode === 'res');
+  $('hNote').textContent = heat.mode === 'res' ? 'Colore = pesci per ora passata in quella zona (da attività e tracce). Le zone battute senza catture sono un velo grigio-azzurro.' : 'Colore = quanti pesci hai preso in quella zona.';
+  mk($('hSp'), [['', 'Tutte']].concat(cnt(fc, c => c.sp).map(([k]) => [k, k])), heat.sp, 'sp');
+  mk($('hTec'), [['', 'Tutte']].concat(cnt(fc, c => c.tec).map(([k]) => [k, k])), heat.tec, 'tec');
+  mk($('hPer'), PERS.map(([v, l]) => [String(v), l]), String(heat.per), 'per');
+  mk($('hFv'), FV, set.fv || 'auto', 'fv'); $('hFvN').textContent = FVN[set.fv || 'auto']; $('mHeat').classList.toggle('on', heat.on);
+}
+$('hOn').onclick = () => { heat.on = !heat.on; heatSave(); heatUI(); heatReq(); };
+$('hMc').onclick = () => { heat.mode = 'cat'; heatSave(); heatUI(); heatReq(); }; $('hMr').onclick = () => { heat.mode = 'res'; heatSave(); heatUI(); heatReq(); };
+['hSp','hTec','hPer','hFv'].forEach(id => $(id).onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const k = $(id).dataset.k, v = b.dataset.v;
+  if (k === 'fv'){ set.fv = v; S.set('set', set); fishVisSync(); } else { heat[k] = k === 'per' ? +v : v; heatSave(); }
+  heatUI(); heatReq(); });
+$('mHeat').onclick = () => { heatUI(); open('shHeat'); };
+$('bMenu').addEventListener('click', () => $('mHeat').classList.toggle('on', heat.on));
+fishVisSync(); heatReq();
 // ---------- Vento in mappa: filamenti leggeri e trasparenti che scorrono nella direzione del vento
 const wfx = {on: S.get('windfx', true), cv: null, ps: [], t0: 0, raf: 0};
 function wfxSize(){ const m = map.getContainer(), cv = wfx.cv, d = Math.min(window.devicePixelRatio || 1, 2);
@@ -1199,7 +1342,7 @@ addEventListener('orientationchange', () => setTimeout(() => map.invalidateSize(
 addEventListener('resize', () => setTimeout(() => map.invalidateSize(), 150));
 
 // ---------- Fogli e menu
-function close(){ document.querySelectorAll('.sheet').forEach(s => s.hidden = true); }
+function close(){ document.querySelectorAll('.sheet').forEach(s => s.hidden = true); try { zRingOff(); } catch(e){} }
 function open(id){ close(); $(id).hidden = false; if (id === 'shRoute'){ $(id).classList.remove('full'); $('rMore').textContent = 'Elenco'; legs(); } if (id === 'shMenu') menuInfo();
   if (id === 'shSum' && sess && $('sumTitle').textContent !== 'Uscita'){ $('sumTitle').textContent = 'Uscita in corso'; $('sumEnd').hidden = false; $('sumGo').hidden = false; } if (id === 'shAna') analysis(); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
@@ -1216,7 +1359,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-11 · guida iPhone';
+const VER = '2026-12-11 · zone pescose';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
