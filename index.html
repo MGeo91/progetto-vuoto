@@ -516,10 +516,11 @@ function trackAdd(p, t){
   if (track.length % 5 === 0) sessStore(); trackInfo();
 }
 let sumCur = null;
+const windName = d => ['Tramontana','Grecale','Levante','Scirocco','Ostro','Libeccio','Ponente','Maestrale'][Math.round((((d % 360) + 360) % 360) / 45) % 8];
 function wxRows(s){
   const w = s.w; if (!w) return '<tr><td>Meteo</td><td>da recuperare appena c\'è rete</td></tr>';
   const tr = w.ptrend == null ? '' : w.ptrend <= -1 ? ' · in calo' : w.ptrend >= 1 ? ' · in salita' : ' · stabile';
-  return '<tr><td>Vento</td><td>' + w.wind + ' kn da ' + deg3(w.dir) + (w.gust != null ? ' (raff. ' + w.gust + ')' : '') + '</td></tr>' +
+  return '<tr><td>Vento</td><td>' + w.wind + ' kn da ' + deg3(w.dir) + ' · ' + windName(w.dir) + (w.gust != null ? ' (raff. ' + w.gust + ')' : '') + '</td></tr>' +
     '<tr><td>Pressione</td><td>' + w.press + ' hPa' + tr + '</td></tr>' +
     '<tr><td>Aria · acqua</td><td>' + w.temp + '°C' + (w.sst != null ? ' · ' + w.sst + '°C' : '') + '</td></tr>' +
     (w.wave != null ? '<tr><td>Onda</td><td>' + w.wave + ' m</td></tr>' : '') +
@@ -712,7 +713,7 @@ chipRow($('fSp'), specieList(), 'sp'); chipRow($('fTec'), TECNICHE, 'tec');
 function paintChips(){ [['fSp','sp'],['fTec','tec']].forEach(([id,k]) => $(id).querySelectorAll('.chip').forEach(b => b.classList.toggle('on', cur && cur[k] === b.dataset.v))); }
 function saveC(){ S.set('catches', catches); }
 function wxText(c){ const w = c.w; if (!w) return 'Meteo: da recuperare appena c\'è rete';
-  return 'Vento ' + w.wind + ' kn da ' + deg3(w.dir) + ' · ' + w.press + ' hPa · aria ' + w.temp + '°C' + (w.sst!=null ? ' · acqua ' + w.sst + '°C' : '') + (w.wave!=null ? ' · onda ' + w.wave + ' m' : ''); }
+  return 'Vento ' + w.wind + ' kn da ' + deg3(w.dir) + ' ' + windName(w.dir) + ' · ' + w.press + ' hPa · aria ' + w.temp + '°C' + (w.sst!=null ? ' · acqua ' + w.sst + '°C' : '') + (w.wave!=null ? ' · onda ' + w.wave + ' m' : ''); }
 const FISH_SVG = '<svg viewBox="0 0 34 22"><path d="M2 11C8 1.5 19 1.5 25 8.5L32.5 3.5V18.5L25 13.5C19 20.5 8 20.5 2 11Z" fill="currentColor" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="1.5" fill="#000"/><path d="M15 6.5C17 9 17 13 15 15.5" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1.2"/></svg>';
 const ANCH_SVG = col => '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><g id="a"><circle cx="12" cy="5" r="2.6"/><path d="M12 7.6V21M7.5 11H16.5M4 14C4.5 18.5 8 21 12 21S19.5 18.5 20 14M2.8 15.6L4 13.6L6 15M22 15.6L20 13.6L18 15"/></g></svg>'.replace('<g id="a">', '<g stroke="#fff" stroke-width="4.6">') .replace('</g></svg>', '</g><g stroke="' + col + '" stroke-width="2.2"><circle cx="12" cy="5" r="2.6"/><path d="M12 7.6V21M7.5 11H16.5M4 14C4.5 18.5 8 21 12 21S19.5 18.5 20 14M2.8 15.6L4 13.6L6 15M22 15.6L20 13.6L18 15"/></g></svg>');
 function fishMark(c){
@@ -1147,7 +1148,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-11 · luna e meteo nell\'uscita';
+const VER = '2026-12-11 · nome del vento';
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
 function menuInfo(){ waterInfo(); bathSync(); $('mDay').classList.toggle('on', set.day); $('mWake').classList.toggle('on', !!(wake && !wake.released)); $('mSim').classList.toggle('on', !!sim);
   $('sLim').value = set.lim; $('sWarn').value = set.warn;
