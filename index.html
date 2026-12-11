@@ -248,6 +248,15 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
     <button class="chip" id="mWf">Vento in mappa</button>
     <button class="chip" id="mInst" hidden>Installa app</button>
   </div>
+  <div class="note" id="iosHint" hidden style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--fg)">
+    <b>Installa su iPhone</b><br>
+    1. Tocca <b>Condividi</b> (il quadrato con la freccia in su; in Chrome è nella barra dell'indirizzo in alto, in Safari in basso).<br>
+    2. Scorri e scegli <b>Aggiungi alla schermata Home</b>.<br>
+    3. Tocca <b>Aggiungi</b>.<br>
+    <span id="iosChr">Se in Chrome non vedi la voce, apri la pagina con Safari.<br></span>
+    L'app installata ha una memoria sua: installala prima di registrare uscite, oppure porta i dati con Backup e Importa.
+    <div style="margin-top:6px"><button class="chip" id="iosOk">Ho capito, nascondi</button></div>
+  </div>
   <h3>Limite dalla costa</h3>
   <div class="row">
     <div><label for="sLim">Limite NM</label><input id="sLim" type="number" step="0.5" inputmode="decimal"></div>
@@ -1207,12 +1216,15 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-11 · installabile';
+const VER = '2026-12-11 · guida iPhone';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!isApp()) $('mInst').hidden = false; });
 window.addEventListener('appinstalled', () => { instEv = null; $('mInst').hidden = true; say('App installata: la trovi tra le app del telefono.', 4000); });
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isIOS && !isApp() && !S.get('iosHint', false)){ $('iosHint').hidden = false; $('iosChr').hidden = !/CriOS/.test(navigator.userAgent); }
+$('iosOk').onclick = () => { S.set('iosHint', true); $('iosHint').hidden = true; };
 $('mInst').onclick = async () => { if (!instEv) return; instEv.prompt(); try { await instEv.userChoice; } catch(e){} instEv = null; $('mInst').hidden = true; };
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 $('mReload').onclick = () => { location.href = location.pathname + '?v=' + Date.now(); };
