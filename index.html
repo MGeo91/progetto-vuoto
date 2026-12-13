@@ -264,6 +264,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 <div class="sheet" id="shMkL" hidden>
   <h2><span>Segnali</span><button class="x" data-close>×</button></h2>
   <div class="note">Tieni premuto sulla mappa per segnare un punto. Un vivaio si salva come area, con i suoi angoli.</div>
+  <div class="note">I segnali <b>comuni</b> sono uguali su tutti i telefoni e si aggiornano da soli quando c'è rete. Quelli che aggiungi tu restano solo su questo telefono: per renderli comuni esportali in GPX e mandali.</div>
   <div class="act" style="margin-top:6px"><button class="big ghost" id="mkNew">Nuovo</button><label class="big ghost" style="display:flex;align-items:center;justify-content:center">Importa GPX<input id="mkIn" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden></label><button class="big ghost" id="mkExp">Esporta GPX</button></div>
   <div id="mkBox"></div>
 </div>
@@ -1327,19 +1328,22 @@ function mkOpen(m, txt){
   $('mkT').textContent = m ? 'Segnale' : 'Nuovo segnale'; $('mkN').value = m ? m.n : '';
   $('mkP').value = txt != null ? txt : (m ? m.pts.map(fmtC).join('\n') : '');
   $('mkEx').hidden = !m; $('mkI').textContent = "Vanno bene gradi e primi (44°03.600'N 012°36.000'E) oppure decimali (44.06, 12.60).";
+  const ro = !!(m && isSh(m)); $('mkSave').hidden = ro; $('mkDraw').hidden = ro; $('mkDel').hidden = ro; $('mkN').readOnly = ro; $('mkP').readOnly = ro;
+  if (ro) $('mkI').textContent = 'Segnale comune: è uguale su tutti i telefoni. Per cambiarlo o toglierlo va modificato il file condiviso.';
   delete $('mkDel').dataset.ok; $('mkDel').textContent = 'Elimina';
   $('mkK').innerHTML = Object.keys(MK).map(k => '<button class="chip" data-k="' + k + '">' + MK[k].n + '</button>').join(''); mkChips(); open('shMk');
 }
 function mkChips(){ $('mkK').querySelectorAll('.chip').forEach(b => { b.classList.toggle('on', b.dataset.k === mkKind); b.onclick = () => { mkKind = b.dataset.k; mkChips(); }; }); }
 function mkEdit(id){ const m = marks.find(x => x.id === id); if (m) mkOpen(m); }
 $('mkSave').onclick = () => {
+  if (mkCur && isSh(mkCur)) return;
   const lines = $('mkP').value.split('\n').map(x => x.trim()).filter(Boolean); if (!lines.length){ $('mkI').textContent = 'Metti almeno una coordinata.'; return; }
   const pts = []; for (let i = 0; i < lines.length; i++){ const q = parseCoord(lines[i]); if (!q){ $('mkI').textContent = 'Non riesco a leggere la riga ' + (i+1) + ': «' + lines[i] + '».'; return; } pts.push(q); }
   const name = $('mkN').value.trim() || MK[mkKind].n;
   if (mkCur){ mkCur.n = name; mkCur.k = mkKind; mkCur.pts = pts; } else { marks.push({id: Date.now().toString(36), n: name, k: mkKind, pts}); }
   mkSaveS(); mkRedraw(); mkBack(); say((pts.length >= 3 ? 'Area' : 'Punto') + ' «' + name + '» salvato.', 2500); if (!$('shMenu').hidden) menuInfo();
 };
-$('mkDel').onclick = () => { if (!mkCur) return; if (!$('mkDel').dataset.ok){ $('mkDel').dataset.ok = 1; $('mkDel').textContent = 'Conferma'; return; }
+$('mkDel').onclick = () => { if (!mkCur || isSh(mkCur)) return; if (!$('mkDel').dataset.ok){ $('mkDel').dataset.ok = 1; $('mkDel').textContent = 'Conferma'; return; }
   marks = marks.filter(x => x !== mkCur); mkCur = null; mkSaveS(); mkRedraw(); mkBack(); };
 $('mkGo').onclick = () => { if (!mkCur) return; const c = mkCent(mkCur); route = [[+c[0].toFixed(6), +c[1].toFixed(6)]]; wIdx = 0; saveRoute(); close(); say('Rotta verso «' + mkCur.n + '» (ha sostituito la rotta precedente).', 4000); };
 $('mkNew').onclick = () => mkOpen(null, last ? fmtC([last.p.lat, last.p.lng]) : '');
@@ -1375,10 +1379,24 @@ function mkProx(p){
     else if (!st && was.st && d > 450) mkAl[m.id] = {st:0, t:was.t}; }
   if (msg){ say(msg, 7000); if (navigator.vibrate) navigator.vibrate([200,100,200]); }
 }
+// segnali comuni: file segnali.json nel sito, uguale per tutti i telefoni (in sola lettura nell'app)
+const isSh = m => String(m.id).startsWith('sh-');
+async function shSync(){
+  if (!/^https?:$/.test(location.protocol)) return;
+  try {
+    const r = await fetch('segnali.json?t=' + Date.now(), {cache:'no-store'}); if (!r.ok) return; const j = await r.json(); if (!j || !Array.isArray(j.marks)) return;
+    const sh = j.marks.filter(m => m && isSh(m) && Array.isArray(m.pts) && m.pts.length && m.n), ids = new Set(sh.map(m => m.id));
+    const dup = m => !isSh(m) && sh.some(x => x.n.trim().toLowerCase() === String(m.n).trim().toLowerCase() && map.distance(x.pts[0], m.pts[0]) < 60);
+    const before = JSON.stringify(marks), mine = marks.filter(m => !isSh(m) && !dup(m));
+    marks = sh.map(m => ({id:m.id, n:m.n, k:m.k in MK ? m.k : 'altro', pts:m.pts})).concat(mine);
+    if (JSON.stringify(marks) !== before){ mkSaveS(); mkRedraw(); const n = sh.length; S.set('shAgg', j.agg || ''); say('Segnali comuni aggiornati (' + n + ').', 2500); }
+  } catch(e){}
+}
+setTimeout(shSync, 1500); window.addEventListener('online', shSync);
 // elenco nel menu
 function mkList(){
   $('mMk').textContent = 'Segnali (' + marks.length + ')';
-  $('mkBox').innerHTML = marks.length ? marks.map(m => '<div class="row2"><span><i class="mkd" style="background:' + (MK[m.k]||MK.altro).c + '"></i>' + esc(m.n) + ' · ' + (m.pts.length >= 3 ? 'area' : m.pts.length === 2 ? 'linea' : 'punto') + '</span><button class="chip" data-mv="' + m.id + '">Vedi</button><button class="chip" data-me="' + m.id + '">Modifica</button></div>').join('') : '<div class="note">Nessun segnale salvato.</div>';
+  $('mkBox').innerHTML = marks.length ? marks.map(m => '<div class="row2"><span><i class="mkd" style="background:' + (MK[m.k]||MK.altro).c + '"></i>' + esc(m.n) + ' · ' + (m.pts.length >= 3 ? 'area' : m.pts.length === 2 ? 'linea' : 'punto') + (isSh(m) ? ' · <b style="color:var(--acc)">comune</b>' : '') + '</span><button class="chip" data-mv="' + m.id + '">Vedi</button><button class="chip" data-me="' + m.id + '">Modifica</button></div>').join('') : '<div class="note">Nessun segnale salvato.</div>';
 }
 $('mkBox').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.me) return mkEdit(b.dataset.me);
@@ -1422,7 +1440,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-12 · revisione attività';
+const VER = '2026-12-13 · segnali comuni';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
