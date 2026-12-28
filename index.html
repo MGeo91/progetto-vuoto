@@ -83,7 +83,7 @@ th{color:var(--dim);font-weight:600}
 .grp b{display:block;height:14px;background:var(--fish);border-radius:3px}
 .grp span:last-child{text-align:right}
 input[type=date]{color-scheme:dark}body.day input[type=date]{color-scheme:light}
-.wc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}.wc .t{display:flex;justify-content:space-between;gap:10px;font:700 19px Rajdhani,sans-serif}.wc .t em{font-style:normal;color:var(--acc);white-space:nowrap}.wc small{display:block;font-size:15px;color:var(--dim);margin-top:2px}.wc small b{color:var(--ink)}
+.wc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}.wc .t{display:flex;justify-content:space-between;gap:10px;font:700 19px Rajdhani,sans-serif}.wc .t em{font-style:normal;color:var(--acc);white-space:nowrap}.wc small{display:block;font-size:15px;color:var(--dim);margin-top:2px}.wc small b{color:var(--ink)}.wc.ban{border-color:var(--red)}.wc .rd,.note .rd{color:var(--red);font-weight:700}#wpOut details{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}#wpOut summary{cursor:pointer;font:700 17px Rajdhani,sans-serif;color:var(--acc);padding:4px 0}
 .note{font-size:14px;color:var(--dim);margin-top:8px}
 .wx{font-size:15px;color:var(--dim);margin-top:4px}
 #driftCell{position:relative;grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -370,6 +370,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 <!-- Cosa pesco? -->
 <div class="sheet" id="shWhat" hidden>
   <h2><span>Cosa pesco?</span><button class="x" data-close>×</button></h2>
+  <div class="chips" id="wpAq"></div>
   <h3>Periodo</h3>
   <div class="chips" id="wpPer"></div>
   <div class="row" style="grid-template-columns:repeat(2,minmax(0,1fr))">
@@ -789,7 +790,7 @@ function driftInfo(){
 $('driftCell').addEventListener('click', e => { if (!e.target.closest('[data-dx]')) return; refOff = true; passDraw(); driftInfo(); say('Riferimento nascosto: la prossima attività parte libera.', 3000); });
 
 // ---------- Catture
-const SPECIE = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Gallinella','Tonno','Palamita','Serra','Spigola','Orata','Leccia','Sarago','Mormora','Seppia','Calamaro','Mazzola','Altro'];
+const SPECIE = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Alletterato','Gallinella','Tonno','Palamita','Serra','Spigola','Orata','Leccia','Sarago','Mormora','Seppia','Calamaro','Mazzola','Altro'];
 const TECNICHE = ['Traina','Spinning','Bolentino','Scarroccio','Jigging','Eging','Light game','Vertical','Galleggiante','Feeder','Altro'];
 const MOON = ['Luna nuova','Crescente','Primo quarto','Gibbosa cresc.','Luna piena','Gibbosa cal.','Ultimo quarto','Calante'];
 const moonIdx = t => { const a = ((t/86400000 + 2440587.5 - 2451550.1)/29.530588853) % 1; return Math.round((a<0?a+1:a)*8) % 8; };
@@ -843,7 +844,7 @@ function makeCatch(sn, sp, n, esito){
 }
 
 // ---------- Ruota rapida delle specie (tocca Pesce, trascina, molla)
-const RUOTA = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Gallinella','Tonno','Palamita','Serra'];
+const RUOTA = ['Sugarello','Lanzardo','Sgombro','Lampuga','Tombarello','Alletterato','Gallinella','Tonno','Palamita','Serra'];
 const RUOTA_D = ['Black bass','Luccio','Persico reale','Cavedano','Scardola','Trota','Lucioperca'];
 const SLOTS = [3, 4, 2, 5, 1, 6, 0];   // la più pescata sta a sinistra del pollice, le altre a ventaglio
 function ruotaSpecie(){
@@ -1328,7 +1329,8 @@ function whatCalc(rg, z, acq){
   return {trips:trips.size, hrs, list, tec};
 }
 function whatShow(){
-  const rg = wqRange(), z = zones.find(x => x.id === wq.z) || null, acq = waterType(), y = new Date().getFullYear();
+  const rg = wqRange(), z = zones.find(x => x.id === wq.z) || null, acq = wAcq || waterType(), y = new Date().getFullYear();
+  $('wpAq').innerHTML = [['mare','Mare'],['dolce','Lago']].map(([v, l]) => '<button class="chip' + (v === acq ? ' on' : '') + '" data-v="' + v + '">' + l + '</button>').join('');
   $('wpPer').innerHTML = [['now','Adesso ±15 giorni'],['all','Tutto l\'anno']].concat(MESI.map((m, i) => [String(i), m])).map(([v, l]) => '<button class="chip' + (wq.per === v ? ' on' : '') + '" data-v="' + v + '">' + l + '</button>').join('');
   if (wq.per !== 'man'){ const iso = md => (md === '02-29' && new Date(y, 1, 29).getMonth() !== 1) ? y + '-02-28' : y + '-' + md; $('wpA').value = iso(rg[0]); $('wpB').value = iso(rg[1]); }
   else { if (!$('wpA').value && wq.a) $('wpA').value = y + '-' + wq.a; if (!$('wpB').value && wq.b) $('wpB').value = y + '-' + wq.b; }
@@ -1336,7 +1338,7 @@ function whatShow(){
   $('wpZe').hidden = !z; if (z && document.activeElement !== $('wpN')) $('wpN').value = z.n; delete $('wpDel').dataset.ok; $('wpDel').textContent = 'Elimina zona';
   whatOff(); if (z) wzL = L.polygon(z.pts, {color:'#22e4ff', weight:2, dashArray:'4 6', fillOpacity:.08, interactive:false}).addTo(map);
   const D = whatCalc(rg, z, acq), us = n => n + (n === 1 ? ' uscita' : ' uscite'), hh = h => dur(h*3600000);
-  let o = '<h3>' + (acq === 'dolce' ? 'Risultato · lago' : 'Risultato · mare') + '</h3>';
+  let o = '<h3>I tuoi dati</h3>';
   if (!D.trips){
     const p1 = z ? whatCalc(rg, null, acq).trips : 0, p2 = whatCalc(['01-01','12-31'], z, acq).trips;
     o += '<div class="note">Nessuna uscita registrata in questo periodo' + (z ? ' e in questa zona' : '') + '.' + (p1 ? ' Nello stesso periodo, ovunque: ' + us(p1) + '.' : '') + (p2 ? ' ' + (z ? 'In questa zona, tutto l\'anno: ' : 'In tutto l\'anno: ') + us(p2) + '.' : '') + '</div>';
@@ -1344,17 +1346,58 @@ function whatShow(){
     const lv = D.trips < 4 || D.hrs < 8 ? ['Pochi dati: solo indicativo', 'var(--red)'] : D.trips < 12 || D.hrs < 30 ? ['Affidabilità discreta', '#ffd54a'] : ['Affidabilità buona', '#7dff6b'];
     o += '<div class="wc" style="border-color:' + lv[1] + '"><div class="t"><span>' + lv[0] + '</span></div><small>' + us(D.trips) + ' · ' + hh(D.hrs) + ' di pesca</small></div>';
     if (!D.list.length) o += '<div class="note">Nessuna cattura: qui, in questo periodo, finora è andata a vuoto.</div>';
-    o += D.list.map((s, i) => { const b = s.best[0];
-      return '<div class="wc"><div class="t"><span>' + (i+1) + '. ' + esc(s.name) + '</span><em>in ' + s.tr + ' su ' + us(D.trips) + '</em></div><small>' + (b ? 'Tecnica migliore: <b>' + esc(b.n) + '</b>' + (b.x.r && b.h ? ' · ' + (b.h >= .5 ? (b.x.r/b.h).toFixed(1) + ' all\'ora' : b.x.r + ' in ' + hh(b.h)) : ' (ore non registrate)') : 'Tecnica non indicata') + ' · ' + s.n + (s.n === 1 ? ' pesce' : ' pesci') + ' in tutto' +
-        (s.best.length > 1 ? '<br>Anche: ' + s.best.slice(1).map(x => esc(x.n) + ' ' + x.x.n).join(', ') : '') + '</small></div>'; }).join('');
+    o += D.list.map((s, i) => { const b = s.best[0], cx = CAL[acq].find(x => x.n === s.name), bn = banOf(cx, rg);
+      return '<div class="wc' + (bn === 2 ? ' ban' : '') + '"><div class="t"><span>' + (i+1) + '. ' + esc(s.name) + '</span><em>in ' + s.tr + ' su ' + us(D.trips) + '</em></div><small>' + (b ? 'Tecnica migliore: <b>' + esc(b.n) + '</b>' + (b.x.r && b.h ? ' · ' + (b.h >= .5 ? (b.x.r/b.h).toFixed(1) + ' all\'ora' : b.x.r + ' in ' + hh(b.h)) : ' (ore non registrate)') : 'Tecnica non indicata') + ' · ' + s.n + (s.n === 1 ? ' pesce' : ' pesci') + ' in tutto' +
+        (s.best.length > 1 ? '<br>Anche: ' + s.best.slice(1).map(x => esc(x.n) + ' ' + x.x.n).join(', ') : '') + (bn ? '<br><span class="rd">' + (bn === 2 ? 'IN DIVIETO ' : 'Divieto ') + banTxt(cx) + ' (Lago Maggiore)</span>' : '') + '</small></div>'; }).join('');
     const tt = Object.entries(D.tec).filter(([, t]) => t.h > 0).sort((a, b) => b[1].n/(b[1].h+1) - a[1].n/(a[1].h+1));
     if (tt.length) o += '<h3>Tecniche provate</h3><table><thead><tr><th>Tecnica</th><th>Volte</th><th>Ore</th><th>Pesci</th></tr></thead><tbody>' + tt.map(([n, t]) => '<tr><td>' + esc(n) + '</td><td>' + t.u + '</td><td>' + hh(t.h) + '</td><td>' + t.n + '</td></tr>').join('') + '</tbody></table>';
     o += '<div class="note">Le specie sono in ordine di quante uscite le hanno viste, non di quanti pezzi: un branco solo non falsa la classifica.</div>';
   }
-  $('wpOut').innerHTML = o;
+  $('wpOut').innerHTML = o + calHtml(rg, acq, D.trips >= 12 && D.hrs >= 30);
 }
+// ---------- Stima generale: calendario di base, separato dai dati registrati. b = mesi buoni, p = possibili, f = fonte, ban = divieto [dal, al]
+const CAL = {
+  mare:[
+    {n:'Sgombro', b:[5,6,9,10,11], p:[7,8,12], t:'Scarroccio, traina leggera', f:'motonavi di Rimini e Ferrara, dati di sbarco'},
+    {n:'Sugarello', b:[6,7,8,9], p:[5,10], t:'Scarroccio, bolentino', f:'Regione Marche (estate)'},
+    {n:'Lanzardo', b:[8,9,10], p:[7,11], t:'Scarroccio, traina', f:'Regione Marche (autunno)'},
+    {n:'Alletterato', b:[4,5,6,7], p:[8,9], t:'Spinning all\'alba', f:'guida di pesca, Cesenatico-Ravenna'},
+    {n:'Tombarello', b:[8,9,10], p:[7], t:'Traina, spinning', f:''},
+    {n:'Palamita', b:[9,10], p:[5,6,7,8,11], t:'Traina, spinning', f:''},
+    {n:'Lampuga', b:[8,9,10], p:[], t:'Spinning, traina', f:'guida di pesca (agosto), il resto stima'},
+    {n:'Serra', b:[5,6,9,10], p:[7,8,11], t:'Spinning, traina', f:'guida di pesca (mag-giu), il resto stima'},
+    {n:'Tonno', b:[7,8], p:[6,9,10], t:'Scarroccio (drifting), da mezzogiorno', f:'guida di pesca, Cesenatico-Ravenna', w:'Il tonno rosso ha regole sue: controlla autorizzazione, periodo e quote.'},
+    {n:'Gallinella', b:[11,12,1,2,3], p:[10,4], t:'Bolentino, scarroccio', f:'Regione Marche (inverno)'}],
+  dolce:[
+    {n:'Luccio', b:[6,10,11,12], p:[7,8,9,1,2], t:'Spinning, traina', f:'guide di pesca del lago', ban:['03-15','05-31']},
+    {n:'Persico reale', b:[9,10,11], p:[6,7,8,12,1], t:'Verticale, drop shot', f:'guide di pesca del lago', ban:['03-15','05-31']},
+    {n:'Lucioperca', b:[9,10,11,12], p:[6,7,8,1], t:'Verticale', f:'fonti in disaccordo', ban:['03-15','05-31']},
+    {n:'Siluro', b:[7,8,9], p:[5,6,10], t:'Spinning, vivo', f:'guide di pesca del lago'},
+    {n:'Trota', b:[1,2,3,4], p:[5,12], t:'Traina', f:'', ban:['09-26','12-20']},
+    {n:'Coregone', b:[4,5,6,7,8,9], p:[2,3,10], t:'Amettiera', f:'', ban:['11-01','01-31']},
+    {n:'Black bass', b:[7,8,9,10], p:[4,11], t:'Spinning', f:'', ban:['05-01','06-30']}]};
+const gm = md => +md.slice(3) + ' ' + MESI[+md.slice(0,2)-1].toLowerCase();
+const inMd = (d, [a, b]) => a <= b ? d >= a && d <= b : d >= a || d <= b;
+const ALLMD = (() => { const o = []; for (let d = new Date(2024, 0, 1); d.getFullYear() === 2024; d.setDate(d.getDate()+1)) o.push(mdOf(d)); return o; })();   // 2024: bisestile, ha anche il 29 febbraio
+function banOf(x, rg){   // 2 = in divieto (oggi, se oggi è nel periodo, oppure per tutto il periodo), 1 = divieto in una parte, 0 = libero
+  if (!x || !x.ban) return 0; const td = mdOf(new Date()), ds = ALLMD.filter(d => inMd(d, rg)), n = ds.filter(d => inMd(d, x.ban)).length;
+  return !n ? 0 : n === ds.length || (wq.per === 'now' && inMd(td, x.ban)) ? 2 : 1; }
+const banTxt = x => 'dal ' + gm(x.ban[0]) + ' al ' + gm(x.ban[1]);
+function calHtml(rg, acq, shut){
+  const ds = ALLMD.filter(d => inMd(d, rg)), hit = (x, k) => ds.some(d => x[k].includes(+d.slice(0,2)) && !(x.ban && inMd(d, x.ban)));
+  const L = CAL[acq].map(x => ({x, ban:banOf(x, rg), lv: hit(x, 'b') ? 2 : hit(x, 'p') ? 1 : 0})), ms = a => a.map(m => MESI[m-1].toLowerCase()).join(', ');
+  const card = o => '<div class="wc"><div class="t"><span>' + o.x.n + '</span><em>' + (o.lv === 2 ? 'periodo buono' : 'possibile') + '</em></div><small><b>' + o.x.t + '</b><br>Mesi buoni: ' + ms(o.x.b) + '<br>Fonte: ' + (o.x.f || 'stima') + (o.ban ? '<br><span class="rd">Divieto ' + banTxt(o.x) + '</span>' : '') + (o.x.w ? '<br><span class="rd">' + o.x.w + '</span>' : '') + '</small></div>';
+  const ok = L.filter(o => o.ban < 2 && o.lv).sort((a, b) => b.lv - a.lv), no = L.filter(o => o.ban === 2);
+  let h = '<details' + (shut ? '' : ' open') + '><summary>Stima generale · ' + (acq === 'dolce' ? 'Lago Maggiore' : 'Adriatico, Rimini') + '</summary><div class="note">Non sono dati tuoi: è un calendario indicativo per tutta l\'area, non per la zona scelta.</div>' + (ok.map(card).join('') || '<div class="note">Nessuna specie in questo periodo.</div>');
+  h += no.map(o => '<div class="wc ban"><div class="t"><span>' + o.x.n + '</span><em style="color:var(--red)">IN DIVIETO</em></div><small>' + banTxt(o.x) + '</small></div>').join('');
+  if (acq === 'dolce'){ const z = [['Foce del Toce (Baveno-Feriolo)', ['03-15','05-31']], ['Zona sud (Arona, Angera, Sesto Calende)', ['04-15','05-31']]].filter(q => ds.some(d => inMd(d, q[1])));
+    h += '<div class="note">' + z.map(q => '<span class="rd">' + q[0] + ': niente pesca dalla barca dal ' + gm(q[1][0]) + ' al ' + gm(q[1][1]) + '</span> (regola del 2025, da ricontrollare).<br>').join('') + 'Divieti delle acque italiane, controllati il 28/12/2026: possono cambiare, guarda sempre il regolamento aggiornato. Dalla barca non si pesca da un\'ora dopo il tramonto a un\'ora prima dell\'alba.</div>'; }
+  return h + '</details>';
+}
+let wAcq = null;   // mare o lago solo per questa finestra; null = quello in uso
+$('wpAq').onclick = e => { const b = e.target.closest('.chip'); if (b){ wAcq = b.dataset.v; whatShow(); } };
 const wqSave = () => { S.set('what', wq); whatShow(); };
-$('mWhat').onclick = () => { open('shWhat'); whatShow(); };
+$('mWhat').onclick = () => { wAcq = null; open('shWhat'); whatShow(); };
 $('wpPer').onclick = e => { const b = e.target.closest('.chip'); if (b){ wq.per = b.dataset.v; wqSave(); } };
 ['wpA','wpB'].forEach(id => $(id).addEventListener('change', () => { if (!$('wpA').value || !$('wpB').value) return; wq.per = 'man'; wq.a = $('wpA').value.slice(5); wq.b = $('wpB').value.slice(5); wqSave(); }));
 $('wpZ').onclick = e => { const b = e.target.closest('.chip'); if (!b) return;
@@ -1562,7 +1605,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-28 · cosa pesco?';
+const VER = '2026-12-28 · calendari mare e lago';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
