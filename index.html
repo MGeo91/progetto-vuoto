@@ -1304,19 +1304,26 @@ const inSeason = (t, [a, b]) => { const d = mdOf(new Date(t)); return a <= b ? d
 function inPoly(la, ln, pts){ let ok = false; for (let i = 0, j = pts.length-1; i < pts.length; j = i++){ const [yi, xi] = pts[i], [yj, xj] = pts[j];
   if ((yi > la) !== (yj > la) && ln < (xj-xi)*(la-yi)/(yj-yi) + xi) ok = !ok; } return ok; }
 const whatOff = () => { if (wzL){ wzL.remove(); wzL = null; } };
+// acqua dal posto, se è sul Lago Maggiore: il segno salvato può mancare o essere sbagliato (uscite vecchie, partenza senza rete)
+const acAt = (la, ln, f) => la > 45.70 && la < 46.20 && ln > 8.40 && ln < 8.90 ? 'dolce' : f || 'mare';
+const cntS = s => statS(s) || !!(wq.imp && s.imp && s.ex == null && !isSim(s));   // importate contate solo qui, se richiesto
 function whatCalc(rg, z, acq){
+  const noS = new Set(sessions.concat(sess ? [sess] : []).filter(s => !cntS(s)).map(s => s.id)), okP = p => p.sess ? !noS.has(p.sess) : !p.sim, okC = c => !noS.has(c.sess);
   const IN = (la, ln) => !z || inPoly(la, ln, z.pts), sOf = new Map(sessions.map(s => [s.id, s]));
   const hIn = (pts, end) => { let ms = 0; for (let i = 0; i < pts.length; i++) if (IN(pts[i][0], pts[i][1])) ms += Math.max(0, (i+1 < pts.length ? pts[i+1][2] : end) - pts[i][2]); return ms/3600000; };
   const trips = new Map(), trip = k => { let o = trips.get(k); if (!o) trips.set(k, o = {sp:new Set()}); return o; }, tec = {}, T = n => tec[n] = tec[n] || {h:0, n:0, u:0, sp:{}};
-  const acOf = x => x.acq || (catches.find(c => c.acq && (c.sess === x.id || c.pass === x.id)) || {}).acq || 'mare';
+  const acOf = x => { const q = (x.pts || x.track || [])[0], f = x.acq || (catches.find(c => c.acq && (c.sess === x.id || c.pass === x.id)) || {}).acq; return q ? acAt(q[0], q[1], f) : f || 'mare'; };
+  const out = {per:0, imp:0, sim:0, man:0}; let hAll = 0;   // uscite di questa acqua e zona lasciate fuori, e perché
+  sessions.forEach(s => { if (acOf(s) !== acq || (z && !s.track.some(q => IN(q[0], q[1])))) return;
+    if (!cntS(s)) out[isSim(s) ? 'sim' : s.ex ? 'man' : 'imp']++; else if (!inSeason(s.start, rg)) out.per++; else hAll += sessMs(s)/3600000; });
   const PS = passes.filter(p => p.end && okP(p) && (!p.sess || sOf.has(p.sess)) && acOf(p) === acq), pOf = new Map(PS.map(p => [p.id, p])), hasP = new Set(PS.map(p => p.sess)), keyP = p => p.sess || 'g' + ymd(new Date(p.start));
   let hrs = 0;
   PS.filter(p => inSeason(p.start, rg)).forEach(p => { const e = z ? hIn(p.pts, p.end) : (p.end - p.start)/3600000; if (e <= 0) return; const t = T(TIPI[tp(p)].n); t.h += e; t.u++; hrs += e; trip(keyP(p)); });
-  sessions.filter(s => statS(s) && !hasP.has(s.id) && acOf(s) === acq && inSeason(s.start, rg)).forEach(s => {   // uscite senza attività: ore senza tecnica, tolti i trasferimenti
+  sessions.filter(s => cntS(s) && !hasP.has(s.id) && acOf(s) === acq && inSeason(s.start, rg)).forEach(s => {   // uscite senza attività: ore senza tecnica, tolti i trasferimenti
     let ms = 0; const tr = s.track; for (let i = 0; i+1 < tr.length; i++) if ((tr[i][3] == null || tr[i][3] <= 8) && IN(tr[i][0], tr[i][1])) ms += Math.max(0, tr[i+1][2] - tr[i][2]);
     if (ms > 0 || (!z && !tr.length)){ hrs += ms/3600000; trip(s.id); } });
   const sp = {};
-  fishes().filter(c => okC(c) && (!c.sess || sOf.has(c.sess)) && (c.acq || 'mare') === acq && inSeason(c.t, rg) && IN(c.lat, c.lng)).forEach(c => {
+  fishes().filter(c => okC(c) && (!c.sess || sOf.has(c.sess)) && acAt(c.lat, c.lng, c.acq) === acq && inSeason(c.t, rg) && IN(c.lat, c.lng)).forEach(c => {
     const k = c.sp || 'Non indicata', q = c.n || 1, p = pOf.get(c.pass), o = sp[k] = sp[k] || {n:0, tec:{}}, tn = p ? TIPI[tp(p)].n : c.tec || '';
     o.n += q; trip(p ? keyP(p) : c.sess || 'g' + ymd(new Date(c.t))).sp.add(k);
     if (tn){ const x = o.tec[tn] = o.tec[tn] || {n:0, r:0}; x.n += q; if (p){ x.r += q; T(tn).n += q; } } });
@@ -1326,7 +1333,7 @@ function whatCalc(rg, z, acq){
     const best = Object.entries(o.tec).map(([n, x]) => { const h = tec[n] ? tec[n].h : 0; return {n, x, h, v: x.r && h ? x.r/(h+1) : 0}; }).sort((a, b) => b.v - a.v || b.x.n - a.x.n);
     return {name, n:o.n, tr, best};
   }).sort((a, b) => b.tr - a.tr || b.n - a.n);
-  return {trips:trips.size, hrs, list, tec};
+  return {trips:trips.size, hrs, list, tec, out, hAll};
 }
 function whatShow(){
   const rg = wqRange(), z = zones.find(x => x.id === wq.z) || null, acq = wAcq || waterType(), y = new Date().getFullYear();
@@ -1344,7 +1351,7 @@ function whatShow(){
     o += '<div class="note">Nessuna uscita registrata in questo periodo' + (z ? ' e in questa zona' : '') + '.' + (p1 ? ' Nello stesso periodo, ovunque: ' + us(p1) + '.' : '') + (p2 ? ' ' + (z ? 'In questa zona, tutto l\'anno: ' : 'In tutto l\'anno: ') + us(p2) + '.' : '') + '</div>';
   } else {
     const lv = D.trips < 4 || D.hrs < 8 ? ['Pochi dati: solo indicativo', 'var(--red)'] : D.trips < 12 || D.hrs < 30 ? ['Affidabilità discreta', '#ffd54a'] : ['Affidabilità buona', '#7dff6b'];
-    o += '<div class="wc" style="border-color:' + lv[1] + '"><div class="t"><span>' + lv[0] + '</span></div><small>' + us(D.trips) + ' · ' + hh(D.hrs) + ' di pesca</small></div>';
+    o += '<div class="wc" style="border-color:' + lv[1] + '"><div class="t"><span>' + lv[0] + '</span></div><small>' + us(D.trips) + ' · ' + hh(D.hrs) + ' di pesca' + (D.hAll > D.hrs*1.1 + .1 ? '<br>In acqua in tutto: ' + hh(D.hAll) + '. Come pesca conto le attività avviate' + (z ? ' e il tempo dentro la zona' : '') + ', non i trasferimenti.' : '') + '</small></div>';
     if (!D.list.length) o += '<div class="note">Nessuna cattura: qui, in questo periodo, finora è andata a vuoto.</div>';
     o += D.list.map((s, i) => { const b = s.best[0], cx = CAL[acq].find(x => x.n === s.name), bn = banOf(cx, rg);
       return '<div class="wc' + (bn === 2 ? ' ban' : '') + '"><div class="t"><span>' + (i+1) + '. ' + esc(s.name) + '</span><em>in ' + s.tr + ' su ' + us(D.trips) + '</em></div><small>' + (b ? 'Tecnica migliore: <b>' + esc(b.n) + '</b>' + (b.x.r && b.h ? ' · ' + (b.h >= .5 ? (b.x.r/b.h).toFixed(1) + ' all\'ora' : b.x.r + ' in ' + hh(b.h)) : ' (ore non registrate)') : 'Tecnica non indicata') + ' · ' + s.n + (s.n === 1 ? ' pesce' : ' pesci') + ' in tutto' +
@@ -1353,6 +1360,9 @@ function whatShow(){
     if (tt.length) o += '<h3>Tecniche provate</h3><table><thead><tr><th>Tecnica</th><th>Volte</th><th>Ore</th><th>Pesci</th></tr></thead><tbody>' + tt.map(([n, t]) => '<tr><td>' + esc(n) + '</td><td>' + t.u + '</td><td>' + hh(t.h) + '</td><td>' + t.n + '</td></tr>').join('') + '</tbody></table>';
     o += '<div class="note">Le specie sono in ordine di quante uscite le hanno viste, non di quanti pezzi: un branco solo non falsa la classifica.</div>';
   }
+  const X = D.out, xs = [[X.per, 'fuori dal periodo scelto'], [X.imp, 'importate da un altro telefono'], [X.sim, 'fatte col simulatore'], [X.man, 'escluse a mano']].filter(q => q[0]).map(q => q[0] + ' ' + q[1]), nImp = sessions.some(s => s.imp && s.ex == null && !isSim(s));
+  if (xs.length) o += '<div class="note"><b>Uscite non contate' + (z ? ' in questa zona' : '') + ':</b> ' + xs.join(', ') + '.</div>';
+  if (X.per || nImp) o += '<div class="chips" style="margin-top:8px">' + (X.per ? '<button class="chip" data-w="all">Guarda tutto l\'anno</button>' : '') + (nImp ? '<button class="chip' + (wq.imp ? ' on' : '') + '" data-w="imp">Conta anche le importate</button>' : '') + '</div>';
   $('wpOut').innerHTML = o + calHtml(rg, acq, D.trips >= 12 && D.hrs >= 30);
 }
 // ---------- Stima generale: calendario di base, separato dai dati registrati. b = mesi buoni, p = possibili, f = fonte, ban = divieto [dal, al]
@@ -1398,6 +1408,7 @@ let wAcq = null;   // mare o lago solo per questa finestra; null = quello in uso
 $('wpAq').onclick = e => { const b = e.target.closest('.chip'); if (b){ wAcq = b.dataset.v; whatShow(); } };
 const wqSave = () => { S.set('what', wq); whatShow(); };
 $('mWhat').onclick = () => { wAcq = null; open('shWhat'); whatShow(); };
+$('wpOut').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (!b) return; if (b.dataset.w === 'all') wq.per = 'all'; else wq.imp = !wq.imp; wqSave(); });
 $('wpPer').onclick = e => { const b = e.target.closest('.chip'); if (b){ wq.per = b.dataset.v; wqSave(); } };
 ['wpA','wpB'].forEach(id => $(id).addEventListener('change', () => { if (!$('wpA').value || !$('wpB').value) return; wq.per = 'man'; wq.a = $('wpA').value.slice(5); wq.b = $('wpB').value.slice(5); wqSave(); }));
 $('wpZ').onclick = e => { const b = e.target.closest('.chip'); if (!b) return;
@@ -1605,7 +1616,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-28 · calendari mare e lago';
+const VER = '2026-12-28 · ore e uscite escluse';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
