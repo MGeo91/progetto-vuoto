@@ -82,6 +82,8 @@ th{color:var(--dim);font-weight:600}
 .grp{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3em;gap:4px 8px;align-items:center;font-size:15px;font-weight:600}
 .grp b{display:block;height:14px;background:var(--fish);border-radius:3px}
 .grp span:last-child{text-align:right}
+input[type=date]{color-scheme:dark}body.day input[type=date]{color-scheme:light}
+.wc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}.wc .t{display:flex;justify-content:space-between;gap:10px;font:700 19px Rajdhani,sans-serif}.wc .t em{font-style:normal;color:var(--acc);white-space:nowrap}.wc small{display:block;font-size:15px;color:var(--dim);margin-top:2px}.wc small b{color:var(--ink)}
 .note{font-size:14px;color:var(--dim);margin-top:8px}
 .wx{font-size:15px;color:var(--dim);margin-top:4px}
 #driftCell{position:relative;grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -277,6 +279,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
     <button class="chip" id="mWake">Schermo sempre acceso</button>
     <button class="chip" id="mSim">Simulatore mare</button>
     <button class="chip" id="mSimL">Simulatore lago</button>
+    <button class="chip" id="mWhat">Cosa pesco?</button>
     <button class="chip" id="mAna">Analisi catture</button>
     <button class="chip" id="mMk">Segnali</button>
     <button class="chip" id="mWf">Vento in mappa</button>
@@ -328,6 +331,7 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
     <input id="qN" type="number" inputmode="numeric" min="1" value="1" aria-label="Quanti pesci">
     <button class="big ghost" id="qPlus" style="flex:none;height:64px;min-width:0;font-size:34px">+</button>
   </div>
+  <div id="qTecBox" hidden><div class="note">Nessuna attività avviata: con che tecnica?</div><div class="chips" id="qTec" style="margin-top:6px"></div></div>
   <div class="act" style="margin-top:16px"><button class="big" id="qOk">Aggiungi</button><button class="big ghost" id="qDet">Aggiungi e dettagli</button></div>
   <div class="note">Posizione e ora sono quelle di quando hai premuto il tasto.</div>
 </div>
@@ -349,8 +353,10 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 <div class="sheet" id="shSum" hidden>
   <h2><span id="sumTitle">Uscita in corso</span><button class="x" data-close>×</button></h2>
   <div id="sumBody"></div>
-  <div class="note" style="margin-top:12px">Com'era il mare? Tocca quello che hai visto (puoi farlo anche dopo, da Menu → Uscite).</div>
+  <div class="note" style="margin-top:12px">Com'era il mare e che esca usavi? Scegli l'attività e tocca quello che hai visto (puoi farlo anche dopo, da Menu → Uscite).</div>
+  <div id="obsFor"></div>
   <div id="obs"></div>
+  <div id="sumStat"></div>
   <div class="act"><button class="big danger" id="sumEnd">Chiudi uscita</button><button class="big ghost" id="sumGo">Continua</button></div>
   <div class="act"><button class="big ghost" id="sumShare">Condividi uscita</button><button class="big ghost" id="sumGpx">GPX</button></div>
 </div>
@@ -359,6 +365,22 @@ textarea{font-family:'JetBrains Mono',monospace;font-size:14px}
 <div class="sheet" id="shAna" hidden>
   <h2><span>Analisi catture</span><button class="x" data-close>×</button></h2>
   <div id="ana"></div>
+</div>
+
+<!-- Cosa pesco? -->
+<div class="sheet" id="shWhat" hidden>
+  <h2><span>Cosa pesco?</span><button class="x" data-close>×</button></h2>
+  <h3>Periodo</h3>
+  <div class="chips" id="wpPer"></div>
+  <div class="row" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <div><label for="wpA">Dal</label><input id="wpA" type="date"></div>
+    <div><label for="wpB">Al</label><input id="wpB" type="date"></div>
+  </div>
+  <div class="note">L'anno non conta: uso gli stessi giorni di tutti gli anni.</div>
+  <h3>Zona</h3>
+  <div class="chips" id="wpZ"></div>
+  <div id="wpZe" hidden><div class="row" style="grid-template-columns:minmax(0,1fr) auto;align-items:end"><div><label for="wpN">Nome della zona</label><input id="wpN" type="text"></div><button class="chip" id="wpDel" style="height:44px">Elimina zona</button></div></div>
+  <div id="wpOut"></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -572,6 +594,14 @@ function trackAdd(p, t){
   track.push([+p.lat.toFixed(5), +p.lng.toFixed(5), t, kn]); tLine.addLatLng(p);
   if (track.length % 5 === 0) sessStore(); trackInfo();
 }
+// Cosa conta nelle statistiche: fuori le uscite del simulatore e quelle importate da altri; ex (0/1) è la scelta fatta a mano
+const simOld = s => !!s.end && s.track.length > 0 && s.track[s.track.length-1][2] > s.end + 120000;   // vecchie prove col simulatore: il tempo ×8 finisce dopo la chiusura
+const isSim = s => !!s.sim || simOld(s);
+const statS = s => s.ex != null ? !s.ex : !(isSim(s) || s.imp);
+let exC = null;
+function exIds(){ if (!exC || exC.v !== hVer || exC.n !== sessions.length || exC.s !== sess) exC = {v:hVer, n:sessions.length, s:sess, ids:new Set(sessions.concat(sess ? [sess] : []).filter(s => !statS(s)).map(s => s.id))}; return exC.ids; }
+const okC = c => !exIds().has(c.sess);
+const okP = p => p.sess ? !exIds().has(p.sess) : !p.sim;
 let sumCur = null;
 const windName = d => ['Tramontana','Grecale','Levante','Scirocco','Ostro','Libeccio','Ponente','Maestrale'][Math.round((((d % 360) + 360) % 360) / 45) % 8];
 function wxRows(s){
@@ -599,7 +629,7 @@ function sessSummary(s){
 }
 $('bTrack').onclick = () => {
   if (!sess){
-    sess = {id: 's' + Date.now().toString(36), start: Date.now(), track: [], max: 0}; track = sess.track; tLine.setLatLngs([]); pastLine.setLatLngs([]);
+    sess = {id: 's' + Date.now().toString(36), start: Date.now(), track: [], max: 0, acq: waterType()}; if (sim) sess.sim = 1; track = sess.track; tLine.setLatLngs([]); pastLine.setLatLngs([]);
     if (last) trackAdd(last.p, Date.now()); sessStore(); trackInfo(); getWxS(sess); say('Uscita avviata: registro rotta, tempo e catture. In culo alla balena!', 3500); return;
   }
   $('sumTitle').textContent = 'Uscita in corso'; $('sumBody').innerHTML = sessSummary(sess); obsShow(sess); open('shSum');
@@ -617,17 +647,25 @@ const OBS = [['acqua','Colore acqua',['Limpida','Verde','Torbida','Marrone','Lat
   ['vita','Vita in superficie',['Niente','Gabbiani in caccia','Mangianze']],
   ['eco','Ecoscandaglio',['Vuoto','Pesce sparso','Banchi']],
   ['esca','Esca usata',['Artificiale','Vivo','Morto','Pastura']]];
-let shownSess = null;
-function obsShow(s){ shownSess = s; const o = s.obs || {};
-  $('obs').innerHTML = OBS.map(([k, t, vs]) => '<h3>' + t + '</h3><div class="chips">' + vs.map(v => '<button class="chip' + (o[k] === v ? ' on' : '') + '" data-k="' + k + '" data-v="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div>').join(''); }
+let shownSess = null, obsT = null;   // obsT: attività scelta, null = tutta l'uscita
+const obsOf = (p, s, k) => (p && p.obs && p.obs[k]) || (s && s.obs && s.obs[k]) || '';   // quello dell'attività vince su quello dell'uscita
+function obsShow(s, keep){
+  const ps = rvPasses(s); if (!keep || shownSess !== s) obsT = pact && ps.includes(pact) ? pact : ps.length === 1 ? ps[0] : null;
+  shownSess = s; const o = (obsT || s).obs || {}, up = obsT && s.obs || {};
+  $('obsFor').innerHTML = ps.length ? '<div class="chips" style="margin-top:8px">' + [null].concat(ps).map((p, i) => '<button class="chip' + (p === obsT ? ' on' : '') + '" data-i="' + (i - 1) + '">' + (p ? i + '. ' + TIPI[tp(p)].n : 'Tutta l\'uscita') + '</button>').join('') + '</div><div class="note">' + (obsT ? 'Vale solo per questa attività. Tratteggiato = preso da tutta l\'uscita.' : 'Vale per tutte le attività dove non indichi altro.') + '</div>' : '';
+  $('obs').innerHTML = OBS.map(([k, t, vs]) => '<h3>' + t + '</h3><div class="chips">' + vs.map(v => '<button class="chip' + (o[k] === v ? ' on' : '') + '"' + (!o[k] && up[k] === v ? ' style="border:1px dashed var(--acc)"' : '') + ' data-k="' + k + '" data-v="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div>').join('');
+  $('sumStat').innerHTML = '<h3>Statistiche</h3><div class="chips"><button class="chip' + (statS(s) ? ' on' : '') + '">' + (statS(s) ? 'Conta nelle statistiche' : 'Non conta nelle statistiche') + '</button></div>' + (isSim(s) ? '<div class="note">Fatta col simulatore.</div>' : s.imp ? '<div class="note">Importata da un altro telefono.</div>' : '');
+}
+$('obsFor').onclick = e => { const b = e.target.closest('.chip'); if (!b || !shownSess) return; obsT = rvPasses(shownSess)[+b.dataset.i] || null; obsShow(shownSess, true); };
+$('sumStat').onclick = e => { if (!e.target.closest('.chip') || !shownSess) return; shownSess.ex = statS(shownSess) ? 1 : 0; sessStore(); heatReq(); obsShow(shownSess, true); };
 $('obs').onclick = e => { const b = e.target.closest('.chip'); if (!b || !shownSess) return;
-  const o = shownSess.obs = shownSess.obs || {}; o[b.dataset.k] = o[b.dataset.k] === b.dataset.v ? undefined : b.dataset.v; sessStore(); obsShow(shownSess); };
+  const x = obsT || shownSess, o = x.obs = x.obs || {}; o[b.dataset.k] = o[b.dataset.k] === b.dataset.v ? undefined : b.dataset.v; if (obsT) pSave(); else sessStore(); obsShow(shownSess, true); };
 let delId = null;
 function sessList(){
   if (!sessions.length) return '<div class="note">Nessuna uscita chiusa.</div>';
   return '<div class="note">Eliminando un\'uscita si cancellano anche i suoi pesci e le sue attività.</div><table><thead><tr><th>Uscita</th><th>Durata</th><th>NM</th><th>Pesci</th><th></th></tr></thead><tbody>' +
     sessions.slice().reverse().map(s => { const n = fishes().filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
-      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + (s.imp ? '<br><span style="opacity:.65;font-size:12px">importata</span>' : '') + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button> <button class="chip" data-share="' + s.id + '">Invia</button> <button class="chip' + (delId === s.id ? ' on' : '') + '" data-del="' + s.id + '">' + (delId === s.id ? 'Sicuro?' : 'Elimina') + '</button></td></tr>'; }).join('') + '</tbody></table>';
+      return '<tr><td>' + new Date(s.start).toLocaleDateString('it-IT', {day:'numeric', month:'short', year:'2-digit'}) + (isSim(s) || s.imp || !statS(s) ? '<br><span style="opacity:.65;font-size:12px">' + [isSim(s) ? 'simulatore' : s.imp ? 'importata' : '', statS(s) ? '' : 'non conta'].filter(Boolean).join(' · ') + '</span>' : '') + '</td><td>' + dur(sessMs(s)) + '</td><td>' + fmtNm(s.dist ?? lenOf(s.track)) + '</td><td>' + n + '</td><td><button class="chip" data-show="' + s.id + '">Vedi</button> <button class="chip" data-gpx="' + s.id + '">GPX</button> <button class="chip" data-share="' + s.id + '">Invia</button> <button class="chip' + (delId === s.id ? ' on' : '') + '" data-del="' + s.id + '">' + (delId === s.id ? 'Sicuro?' : 'Elimina') + '</button></td></tr>'; }).join('') + '</tbody></table>';
 }
 $('sessBox').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const s = sessions.find(x => x.id === (b.dataset.show || b.dataset.gpx || b.dataset.del || b.dataset.share)); if (!s) return;
@@ -707,7 +745,7 @@ function startPass(tipo){
   if (!last) return say('Aspetto il GPS per segnare la partenza.', 3000);
   const T = TIPI[tipo], sid = sess ? sess.id : null, day = ymd(new Date(last.t)), pr = (refOff || !T.ref) ? null : prevRef(),
         same = pr && tp(pr) === tipo, near = same && map.distance(last.p, ll(pr.pts[0])) < 300; refOff = false;
-  pact = {id:'p' + Date.now().toString(36), tipo, start:last.t, sess:sid, max:0, refId: near ? pr.id : null,
+  pact = {id:'p' + Date.now().toString(36), tipo, start:last.t, sess:sid, sim: sim ? 1 : undefined, acq: waterType(), max:0, refId: near ? pr.id : null,
           no: passes.filter(x => tp(x) === tipo && x.sess === sid && (sid || ymd(new Date(x.start)) === day)).length + 1,
           pts:[[+last.p.lat.toFixed(5), +last.p.lng.toFixed(5), last.t]]};
   pCur.setStyle({color:T.c}); pCur.setLatLngs([last.p]); pSave(); passDraw(); passUI(); driftInfo();
@@ -794,7 +832,7 @@ function editCatch(id, fresh){
 function snapNow(){
   if (!last) return null; const t = Date.now();
   return {t, lat:+last.p.lat.toFixed(6), lng:+last.p.lng.toFixed(6), sog: sogF ? +(sogF*KN).toFixed(1) : null, sid: sess ? sess.id : null, pid: pact ? pact.id : null,
-          tec: pact ? TIPI[tp(pact)].n : S.get('lastTec', ''), acq: waterType()};
+          tec: pact ? TIPI[tp(pact)].n : '', acq: waterType()};
 }
 function makeCatch(sn, sp, n, esito){
   const c = {id: sn.t.toString(36), t:sn.t, lat:sn.lat, lng:sn.lng, sog:sn.sog, sp:sp || '', tec:sn.tec, n:n || 1, esito: esito || 'cattura', kg:'', depth:'', note:'', moon: moonIdx(sn.t), w:null, sess:sn.sid, pass:sn.pid, acq:sn.acq};
@@ -861,12 +899,15 @@ fb.addEventListener('pointercancel', wClose);
 fb.addEventListener('pointerup', e => {
   if (!fw) return; const sn = fw.sn, shown = fw.shown, slot = fw.shown ? wSlot(e) : -1, x = slot >= 0 ? fw.slots[slot] : null, moved = Math.hypot(e.clientX - fw.x0, e.clientY - fw.y0) > 14;
   wClose();
-  if (x && !x.other){ qSn = sn; qSp = x.name; qEs = 'cattura'; esitoChips($('qE'), 'cattura', v => { qEs = v; }); $('qSp').textContent = x.name; $('qN').value = 1; open('shQty'); return; }
+  if (x && !x.other){ qSn = sn; qSp = x.name; qEs = 'cattura'; esitoChips($('qE'), 'cattura', v => { qEs = v; }); $('qSp').textContent = x.name; $('qN').value = 1; qTecShow(); open('shQty'); return; }
   if (x && x.other){ const c = makeCatch(sn, '', 1); editCatch(c.id, true); return; }   // "Altre…": scheda completa, se la chiudi senza specie la cattura sparisce
   if (!moved && !shown) say('Tieni premuto Pesce, trascina su una specie e rilascia.', 3000);   // rilascio senza specie: annullato, non si salva nulla
 });
 $('qMinus').onclick = () => { $('qN').value = Math.max(1, (+$('qN').value || 1) - 1); };
 $('qPlus').onclick = () => { $('qN').value = (+$('qN').value || 0) + 1; };
+function qTecShow(){ $('qTecBox').hidden = !!(qSn && qSn.pid); if (!qSn || qSn.pid) return;
+  $('qTec').innerHTML = Object.values(TIPI).map(T => '<button class="chip' + (qSn.tec === T.n ? ' on' : '') + '" data-v="' + T.n + '">' + T.n + '</button>').join(''); }
+$('qTec').onclick = e => { const b = e.target.closest('.chip'); if (!b || !qSn) return; qSn.tec = qSn.tec === b.dataset.v ? '' : b.dataset.v; qTecShow(); };
 function qAdd(det){
   if (!qSn) return; const n = Math.max(1, Math.round(+$('qN').value || 1)), c = makeCatch(qSn, qSp, n, qEs); qSn = null; close();
   if (det){ editCatch(c.id, true); return; }   // con i dettagli lo scoppio parte quando premi "Fatto"
@@ -874,7 +915,7 @@ function qAdd(det){
 }
 $('qOk').onclick = () => qAdd(false); $('qDet').onclick = () => qAdd(true);
 $('qN').addEventListener('keydown', e => { if (e.key === 'Enter') qAdd(false); });
-$('fSave').onclick = () => { const c = cur, anim = c && isC(c) && (freshId === c.id || esito0 !== 'cattura'); freshId = null; if (c && c.tec) S.set('lastTec', c.tec); close(); if (anim) boom(fishCount(c)); };
+$('fSave').onclick = () => { const c = cur, anim = c && isC(c) && (freshId === c.id || esito0 !== 'cattura'); freshId = null; close(); if (anim) boom(fishCount(c)); };
 $('fDel').onclick = () => { if (!cur) return; if (!$('fDel').dataset.ok){ $('fDel').dataset.ok = 1; $('fDel').textContent = 'Conferma'; return; }
   delete $('fDel').dataset.ok; $('fDel').textContent = 'Elimina';
   catches = catches.filter(c => c !== cur); fMarks[cur.id]?.remove(); saveC(); cur = null; close(); };
@@ -1038,7 +1079,7 @@ const HC = 250, HR = 420, ZR = 350;   // lato cella, raggio della sfumatura, rag
 const heat = Object.assign({on:true, mode:'cat', sp:'', tec:'', per:0}, set.heat || {});
 const heatSave = () => { set.heat = {on:heat.on, mode:heat.mode, sp:heat.sp, tec:heat.tec, per:heat.per}; S.set('set', set); };
 const perFrom = () => heat.per === -1 ? new Date(new Date().getFullYear(), 0, 1).getTime() : heat.per ? Date.now() - heat.per * 86400000 : 0;
-const heatOk = c => isC(c) && c.lat != null && c.t >= perFrom() && (!heat.sp || c.sp === heat.sp) && (!heat.tec || c.tec === heat.tec);
+const heatOk = c => isC(c) && okC(c) && c.lat != null && c.t >= perFrom() && (!heat.sp || c.sp === heat.sp) && (!heat.tec || c.tec === heat.tec);
 let hCache = null;
 function heatData(){
   const key = [heat.sp, heat.tec, heat.per, hVer, catches.length].join('|');
@@ -1048,9 +1089,9 @@ function heatData(){
   const M = new Map(), get = (ix, iy) => { const k = ix + ',' + iy; let o = M.get(k); if (!o){ o = {ix, iy, c:0, e:0}; M.set(k, o); } return o; };
   cs.forEach(c => { const [ix, iy] = cell(c.lat, c.lng); get(ix, iy).c += c.n || 1; });
   const from = perFrom(), addE = (pts, ok) => { for (let i = 0; i + 1 < pts.length; i++){ const dt = Math.min(pts[i+1][2] - pts[i][2], 120000); if (dt > 0 && pts[i][2] >= from && (!ok || ok(pts[i]))){ const [ix, iy] = cell(pts[i][0], pts[i][1]); get(ix, iy).e += dt / 1000; } } };
-  const all = passes.concat(pact ? [pact] : []), withP = new Set(all.map(p => p.sess));
+  const all = passes.concat(pact ? [pact] : []).filter(okP), withP = new Set(all.map(p => p.sess));
   all.forEach(p => { if (!heat.tec || TIPI[tp(p)].n === heat.tec) addE(p.pts); });
-  if (!heat.tec) sessions.concat(sess ? [sess] : []).forEach(x => { if (!withP.has(x.id)) addE(x.track, q => q[3] == null || q[3] <= 8); });
+  if (!heat.tec) sessions.concat(sess ? [sess] : []).filter(statS).forEach(x => { if (!withP.has(x.id)) addE(x.track, q => q[3] == null || q[3] <= 8); });
   const cells = []; let mx = 0;
   M.forEach(o => { const [la, ln] = mid(o.ix, o.iy); o.lat = la; o.lng = ln;
     if (o.c > 0){ o.v = heat.mode === 'res' ? o.c / (o.e / 3600 + .5) : o.c; mx = Math.max(mx, o.v); cells.push(o); }
@@ -1136,7 +1177,7 @@ map.on('zoomend', fishVisSync); $('bTrack').addEventListener('click', () => setT
 const FV = [['auto','Da 0.1 NM'],['all','Tutti'],['out','Solo uscita in corso'],['none','Nessuno']], FVN = {auto:'I pesci compaiono solo con la mappa ingrandita fino a 0.1 NM sulla scala in basso (o meno). Più lontano restano solo le zone.', all:'Tutti i pesci sempre visibili.', out:'Solo i pesci dell\'uscita in corso.', none:'Nessun segnalino: restano le zone e la scheda al tocco.'};
 const PERS = [[0,'Sempre'],[30,'30 giorni'],[90,'90 giorni'],[-1,'Quest\'anno']];
 function heatUI(){
-  const fc = fishes(), mk = (el, items, cur, key) => { el.innerHTML = items.map(([v, l]) => '<button class="chip' + (v === cur ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(l) + '</button>').join(''); el.dataset.k = key; };
+  const fc = fishes().filter(okC), mk = (el, items, cur, key) => { el.innerHTML = items.map(([v, l]) => '<button class="chip' + (v === cur ? ' on' : '') + '" data-v="' + esc(v) + '">' + esc(l) + '</button>').join(''); el.dataset.k = key; };
   $('hOn').classList.toggle('on', heat.on); $('hMc').classList.toggle('on', heat.mode === 'cat'); $('hMr').classList.toggle('on', heat.mode === 'res');
   $('hNote').textContent = heat.mode === 'res' ? 'Colore = pesci per ora passata in quella zona (da attività e tracce). Le zone battute senza catture sono un velo grigio-azzurro.' : 'Colore = quanti pesci hai preso in quella zona.';
   mk($('hSp'), [['', 'Tutte']].concat(cnt(fc, c => c.sp).map(([k]) => [k, k])), heat.sp, 'sp');
@@ -1187,8 +1228,9 @@ window.addEventListener('online', wxRetry);
 
 // ---------- Analisi
 function analysis(){
-  const n = nOf(fishes());
-  if (!fishes().length){ $('ana').innerHTML = '<div class="note">Ancora nessuna cattura. Usa il tasto Pesce quando abbocca: posizione, ora, luna e meteo si salvano da soli.</div>'; return; }
+  const FS = fishes().filter(okC), SS = sessions.filter(statS), nEx = sessions.length - SS.length, n = nOf(FS);
+  const exNote = nEx ? '<div class="note">' + (nEx === 1 ? '1 uscita non conta' : nEx + ' uscite non contano') + ' (simulatore, importate o escluse da te). Si cambia da Menu → Uscite → Vedi.</div>' : '';
+  if (!FS.length){ $('ana').innerHTML = '<div class="note">Ancora nessuna cattura. Usa il tasto Pesce quando abbocca: posizione, ora, luna e meteo si salvano da soli.</div>' + exNote; return; }
   const band = (v, cuts, labels) => { for (let i = 0; i < cuts.length; i++) if (v < cuts[i]) return labels[i]; return labels[labels.length-1]; };
   const groups = [
     ['Per specie', c => c.sp || 'Non indicata'],
@@ -1200,28 +1242,30 @@ function analysis(){
     ['Pressione nelle 3 ore prima', c => c.w && c.w.ptrend != null ? band(c.w.ptrend, [-1,1], ['In calo','Stabile','In salita']) : null],
     ['Acqua', c => c.w && c.w.sst != null ? band(c.w.sst, [14,18,22], ['<14°C','14–18°C','18–22°C','>22°C']) : null],
   ];
-  const hrs = sessions.reduce((a,s) => a + sessMs(s)/3600000, 0);
-  let h = '<div class="note">' + n + ' pesci in ' + fishes().length + ' catture' + (hrs > 0 ? ', ' + sessions.length + ' uscite, ' + hrs.toFixed(1) + ' ore in mare (' + (fishes().filter(c => sessions.some(s => s.id === c.sess)).reduce((a,c) => a+(c.n||1), 0)/hrs).toFixed(1) + ' pesci/ora)' : '') + '. Con pochi dati le differenze possono essere solo caso.</div>';
-  { const ev = {}; catches.forEach(c => { const e = c.esito || 'cattura'; ev[e] = (ev[e]||0) + 1; });
+  const hrs = SS.reduce((a,s) => a + sessMs(s)/3600000, 0);
+  let h = '<div class="note">' + n + ' pesci in ' + FS.length + ' catture' + (hrs > 0 ? ', ' + SS.length + ' uscite, ' + hrs.toFixed(1) + ' ore in mare (' + (FS.filter(c => SS.some(s => s.id === c.sess)).reduce((a,c) => a+(c.n||1), 0)/hrs).toFixed(1) + ' pesci/ora)' : '') + '. Con pochi dati le differenze possono essere solo caso.</div>' + exNote;
+  { const ev = {}; catches.filter(okC).forEach(c => { const e = c.esito || 'cattura'; ev[e] = (ev[e]||0) + 1; });
     if (Object.keys(ev).some(k => k !== 'cattura')) h += '<h3>Esiti</h3><div class="note">' + ESITI.map(([k, l]) => l + ' ' + (ev[k]||0)).join(' · ') + '</div>'; }
   for (const [title, fn] of groups){
-    const m = {}; fishes().forEach(c => { const k = fn(c); if (k) m[k] = (m[k]||0) + (c.n||1); });
+    const m = {}; FS.forEach(c => { const k = fn(c); if (k) m[k] = (m[k]||0) + (c.n||1); });
     const rows = Object.entries(m).sort((a,b) => b[1]-a[1]); if (!rows.length) continue;
     const max = rows[0][1];
     h += '<h3>' + title + '</h3><div class="grp">' + rows.map(([k,v]) => '<span>' + esc(k) + '</span><span><b style="width:' + (100*v/max).toFixed(0) + '%"></b></span><span>' + v + '</span>').join('') + '</div>';
   }
-  const done = sessions.filter(s => s.obs && Object.values(s.obs).some(Boolean));
-  if (done.length){
-    h += '<h3 style="margin-top:22px">Condizioni osservate</h3><div class="note">Pesci all\'ora per condizione, tra parentesi quante uscite. Conta il tempo in mare, non solo le catture.</div>';
+  // una riga per attività; le uscite senza attività contano intere
+  const sOf = new Map(SS.map(s => [s.id, s])), pe = passes.filter(p => p.end && okP(p) && (!p.sess || sOf.has(p.sess))), hasP = new Set(pe.map(p => p.sess));
+  const units = pe.map(p => ({p, s:sOf.get(p.sess), n:passFish(p), h:(p.end - p.start)/3600000}))
+    .concat(SS.filter(s => !hasP.has(s.id)).map(s => ({p:null, s, n:nOf(FS.filter(c => c.sess === s.id)), h:sessMs(s)/3600000})));
+  if (units.some(u => OBS.some(([k]) => obsOf(u.p, u.s, k)))){
+    h += '<h3 style="margin-top:22px">Condizioni osservate</h3><div class="note">Pesci all\'ora per condizione, tra parentesi quante attività (o uscite, se non avevi avviato attività).</div>';
     for (const [k, title] of OBS){
-      const m = {}; done.forEach(s => { const v = s.obs[k]; if (!v) return; const n = fishes().filter(c => c.sess === s.id).reduce((a,c) => a+(c.n||1), 0);
-        const e = m[v] = m[v] || {n:0, h:0, u:0}; e.n += n; e.h += sessMs(s)/3600000; e.u++; });
+      const m = {}; units.forEach(u => { const v = obsOf(u.p, u.s, k); if (!v) return; const e = m[v] = m[v] || {n:0, h:0, u:0}; e.n += u.n; e.h += u.h; e.u++; });
       const rows = Object.entries(m).map(([v, e]) => [v, e.h > 0 ? e.n/e.h : 0, e.u]).sort((a,b) => b[1]-a[1]); if (!rows.length) continue;
       const max = Math.max(rows[0][1], 0.01);
       h += '<h3>' + title + '</h3><div class="grp">' + rows.map(([v, r, u]) => '<span>' + esc(v) + ' (' + u + ')</span><span><b style="width:' + Math.max(2, 100*r/max).toFixed(0) + '%"></b></span><span>' + r.toFixed(1) + '/h</span>').join('') + '</div>';
     }
   }
-  const ps = passes.filter(p => p.end), hrsOf = p => (p.end-p.start)/3600000;
+  const ps = passes.filter(p => p.end && okP(p)), hrsOf = p => (p.end-p.start)/3600000;
   if (ps.length){
     const OCT = ['N','NE','E','SE','S','SO','O','NO'];
     const pg = (title, list, fn) => { const m = {};
@@ -1244,6 +1288,81 @@ function analysis(){
   $('ana').innerHTML = h;
 }
 
+// ---------- Cosa pesco? Specie e tecnica per periodo dell'anno e zona
+let zones = S.get('zones', []), wq = Object.assign({per:'now', a:'', b:'', z:''}, S.get('what', {})), wzL = null;
+const MESI = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+const mdOf = d => pad(d.getMonth()+1, 2) + '-' + pad(d.getDate(), 2);
+function wqRange(){   // estremi 'MM-GG'; a > b vuol dire a cavallo di Capodanno
+  const day = 86400000, n = Date.now(), y = new Date().getFullYear();
+  if (wq.per === 'now') return [mdOf(new Date(n - 15*day)), mdOf(new Date(n + 15*day))];
+  if (wq.per === 'all') return ['01-01', '12-31'];
+  if (wq.per === 'man') return [wq.a || '01-01', wq.b || '12-31'];
+  const m = +wq.per; return [mdOf(new Date(y, m, 1)), m === 1 ? '02-29' : mdOf(new Date(y, m+1, 0))];
+}
+const inSeason = (t, [a, b]) => { const d = mdOf(new Date(t)); return a <= b ? d >= a && d <= b : d >= a || d <= b; };
+function inPoly(la, ln, pts){ let ok = false; for (let i = 0, j = pts.length-1; i < pts.length; j = i++){ const [yi, xi] = pts[i], [yj, xj] = pts[j];
+  if ((yi > la) !== (yj > la) && ln < (xj-xi)*(la-yi)/(yj-yi) + xi) ok = !ok; } return ok; }
+const whatOff = () => { if (wzL){ wzL.remove(); wzL = null; } };
+function whatCalc(rg, z, acq){
+  const IN = (la, ln) => !z || inPoly(la, ln, z.pts), sOf = new Map(sessions.map(s => [s.id, s]));
+  const hIn = (pts, end) => { let ms = 0; for (let i = 0; i < pts.length; i++) if (IN(pts[i][0], pts[i][1])) ms += Math.max(0, (i+1 < pts.length ? pts[i+1][2] : end) - pts[i][2]); return ms/3600000; };
+  const trips = new Map(), trip = k => { let o = trips.get(k); if (!o) trips.set(k, o = {sp:new Set()}); return o; }, tec = {}, T = n => tec[n] = tec[n] || {h:0, n:0, u:0, sp:{}};
+  const acOf = x => x.acq || (catches.find(c => c.acq && (c.sess === x.id || c.pass === x.id)) || {}).acq || 'mare';
+  const PS = passes.filter(p => p.end && okP(p) && (!p.sess || sOf.has(p.sess)) && acOf(p) === acq), pOf = new Map(PS.map(p => [p.id, p])), hasP = new Set(PS.map(p => p.sess)), keyP = p => p.sess || 'g' + ymd(new Date(p.start));
+  let hrs = 0;
+  PS.filter(p => inSeason(p.start, rg)).forEach(p => { const e = z ? hIn(p.pts, p.end) : (p.end - p.start)/3600000; if (e <= 0) return; const t = T(TIPI[tp(p)].n); t.h += e; t.u++; hrs += e; trip(keyP(p)); });
+  sessions.filter(s => statS(s) && !hasP.has(s.id) && acOf(s) === acq && inSeason(s.start, rg)).forEach(s => {   // uscite senza attività: ore senza tecnica, tolti i trasferimenti
+    let ms = 0; const tr = s.track; for (let i = 0; i+1 < tr.length; i++) if ((tr[i][3] == null || tr[i][3] <= 8) && IN(tr[i][0], tr[i][1])) ms += Math.max(0, tr[i+1][2] - tr[i][2]);
+    if (ms > 0 || (!z && !tr.length)){ hrs += ms/3600000; trip(s.id); } });
+  const sp = {};
+  fishes().filter(c => okC(c) && (!c.sess || sOf.has(c.sess)) && (c.acq || 'mare') === acq && inSeason(c.t, rg) && IN(c.lat, c.lng)).forEach(c => {
+    const k = c.sp || 'Non indicata', q = c.n || 1, p = pOf.get(c.pass), o = sp[k] = sp[k] || {n:0, tec:{}}, tn = p ? TIPI[tp(p)].n : c.tec || '';
+    o.n += q; trip(p ? keyP(p) : c.sess || 'g' + ymd(new Date(c.t))).sp.add(k);
+    if (tn){ const x = o.tec[tn] = o.tec[tn] || {n:0, r:0}; x.n += q; if (p){ x.r += q; T(tn).n += q; } } });
+  const list = Object.entries(sp).map(([name, o]) => {
+    const tr = [...trips.values()].filter(t => t.sp.has(name)).length;
+    // resa con un'ora aggiunta: un colpo fortunato in 10 minuti non deve vincere su ore di pesca
+    const best = Object.entries(o.tec).map(([n, x]) => { const h = tec[n] ? tec[n].h : 0; return {n, x, h, v: x.r && h ? x.r/(h+1) : 0}; }).sort((a, b) => b.v - a.v || b.x.n - a.x.n);
+    return {name, n:o.n, tr, best};
+  }).sort((a, b) => b.tr - a.tr || b.n - a.n);
+  return {trips:trips.size, hrs, list, tec};
+}
+function whatShow(){
+  const rg = wqRange(), z = zones.find(x => x.id === wq.z) || null, acq = waterType(), y = new Date().getFullYear();
+  $('wpPer').innerHTML = [['now','Adesso ±15 giorni'],['all','Tutto l\'anno']].concat(MESI.map((m, i) => [String(i), m])).map(([v, l]) => '<button class="chip' + (wq.per === v ? ' on' : '') + '" data-v="' + v + '">' + l + '</button>').join('');
+  if (wq.per !== 'man'){ const iso = md => (md === '02-29' && new Date(y, 1, 29).getMonth() !== 1) ? y + '-02-28' : y + '-' + md; $('wpA').value = iso(rg[0]); $('wpB').value = iso(rg[1]); }
+  else { if (!$('wpA').value && wq.a) $('wpA').value = y + '-' + wq.a; if (!$('wpB').value && wq.b) $('wpB').value = y + '-' + wq.b; }
+  $('wpZ').innerHTML = [{id:'', n:'Ovunque'}].concat(zones).map(x => '<button class="chip' + ((z ? z.id : '') === x.id ? ' on' : '') + '" data-z="' + esc(x.id) + '">' + esc(x.n) + '</button>').join('') + '<button class="chip" data-new style="border-style:dashed">+ Disegna zona</button>';
+  $('wpZe').hidden = !z; if (z && document.activeElement !== $('wpN')) $('wpN').value = z.n; delete $('wpDel').dataset.ok; $('wpDel').textContent = 'Elimina zona';
+  whatOff(); if (z) wzL = L.polygon(z.pts, {color:'#22e4ff', weight:2, dashArray:'4 6', fillOpacity:.08, interactive:false}).addTo(map);
+  const D = whatCalc(rg, z, acq), us = n => n + (n === 1 ? ' uscita' : ' uscite'), hh = h => dur(h*3600000);
+  let o = '<h3>' + (acq === 'dolce' ? 'Risultato · lago' : 'Risultato · mare') + '</h3>';
+  if (!D.trips){
+    const p1 = z ? whatCalc(rg, null, acq).trips : 0, p2 = whatCalc(['01-01','12-31'], z, acq).trips;
+    o += '<div class="note">Nessuna uscita registrata in questo periodo' + (z ? ' e in questa zona' : '') + '.' + (p1 ? ' Nello stesso periodo, ovunque: ' + us(p1) + '.' : '') + (p2 ? ' ' + (z ? 'In questa zona, tutto l\'anno: ' : 'In tutto l\'anno: ') + us(p2) + '.' : '') + '</div>';
+  } else {
+    const lv = D.trips < 4 || D.hrs < 8 ? ['Pochi dati: solo indicativo', 'var(--red)'] : D.trips < 12 || D.hrs < 30 ? ['Affidabilità discreta', '#ffd54a'] : ['Affidabilità buona', '#7dff6b'];
+    o += '<div class="wc" style="border-color:' + lv[1] + '"><div class="t"><span>' + lv[0] + '</span></div><small>' + us(D.trips) + ' · ' + hh(D.hrs) + ' di pesca</small></div>';
+    if (!D.list.length) o += '<div class="note">Nessuna cattura: qui, in questo periodo, finora è andata a vuoto.</div>';
+    o += D.list.map((s, i) => { const b = s.best[0];
+      return '<div class="wc"><div class="t"><span>' + (i+1) + '. ' + esc(s.name) + '</span><em>in ' + s.tr + ' su ' + us(D.trips) + '</em></div><small>' + (b ? 'Tecnica migliore: <b>' + esc(b.n) + '</b>' + (b.x.r && b.h ? ' · ' + (b.h >= .5 ? (b.x.r/b.h).toFixed(1) + ' all\'ora' : b.x.r + ' in ' + hh(b.h)) : ' (ore non registrate)') : 'Tecnica non indicata') + ' · ' + s.n + (s.n === 1 ? ' pesce' : ' pesci') + ' in tutto' +
+        (s.best.length > 1 ? '<br>Anche: ' + s.best.slice(1).map(x => esc(x.n) + ' ' + x.x.n).join(', ') : '') + '</small></div>'; }).join('');
+    const tt = Object.entries(D.tec).filter(([, t]) => t.h > 0).sort((a, b) => b[1].n/(b[1].h+1) - a[1].n/(a[1].h+1));
+    if (tt.length) o += '<h3>Tecniche provate</h3><table><thead><tr><th>Tecnica</th><th>Volte</th><th>Ore</th><th>Pesci</th></tr></thead><tbody>' + tt.map(([n, t]) => '<tr><td>' + esc(n) + '</td><td>' + t.u + '</td><td>' + hh(t.h) + '</td><td>' + t.n + '</td></tr>').join('') + '</tbody></table>';
+    o += '<div class="note">Le specie sono in ordine di quante uscite le hanno viste, non di quanti pezzi: un branco solo non falsa la classifica.</div>';
+  }
+  $('wpOut').innerHTML = o;
+}
+const wqSave = () => { S.set('what', wq); whatShow(); };
+$('mWhat').onclick = () => { open('shWhat'); whatShow(); };
+$('wpPer').onclick = e => { const b = e.target.closest('.chip'); if (b){ wq.per = b.dataset.v; wqSave(); } };
+['wpA','wpB'].forEach(id => $(id).addEventListener('change', () => { if (!$('wpA').value || !$('wpB').value) return; wq.per = 'man'; wq.a = $('wpA').value.slice(5); wq.b = $('wpB').value.slice(5); wqSave(); }));
+$('wpZ').onclick = e => { const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.new != null){ mkDraw = {pts:[], zone:true}; editing = false; $('bRoute').classList.remove('on'); open('shDraw'); dRefresh(); return; }
+  wq.z = b.dataset.z; wqSave(); const z = zones.find(x => x.id === wq.z); if (z){ follow = false; $('bFollow').classList.remove('on'); map.fitBounds(L.latLngBounds(z.pts), {padding:[30, 30]}); } };
+$('wpN').addEventListener('change', () => { const z = zones.find(x => x.id === wq.z), n = $('wpN').value.trim(); if (z && n){ z.n = n; S.set('zones', zones); } whatShow(); });
+$('wpDel').onclick = () => { if (!$('wpDel').dataset.ok){ $('wpDel').dataset.ok = 1; $('wpDel').textContent = 'Conferma'; return; } zones = zones.filter(x => x.id !== wq.z); wq.z = ''; S.set('zones', zones); wqSave(); };
+
 // ---------- Export / backup
 function dl(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 const stamp = () => ymd(new Date());
@@ -1252,7 +1371,7 @@ async function shareFile(name, text, title){
   dl(name, text, 'application/json'); say('File salvato nei download: invialo da lì.', 4000);
 }
 function shareOuting(s){
-  const pack = {v:4, kind:'uscita', sessions:[Object.assign({}, s, {imp: undefined})], catches: catches.filter(c => c.sess === s.id), passes: passes.filter(x => x.sess === s.id)};
+  const pack = {v:4, kind:'uscita', sessions:[Object.assign({}, s, {imp: undefined, ex: undefined})], catches: catches.filter(c => c.sess === s.id), passes: passes.filter(x => x.sess === s.id)};
   const d = new Date(s.start); shareFile('uscita-' + ymd(d) + '-' + pad(d.getHours(),2) + pad(d.getMinutes(),2) + '.json', JSON.stringify(pack), 'Uscita di pesca ' + ymd(d));
 }
 $('sumShare').onclick = () => { if (sumCur) shareOuting(sumCur); };
@@ -1271,7 +1390,7 @@ $('xCsv').onclick = () => { if (!catches.length) return say('Nessuna cattura.', 
   const rows = catches.map(c => { const d = new Date(c.t), w = c.w || {};
     return [ymd(d), pad(d.getHours(),2)+':'+pad(d.getMinutes(),2), c.lat, c.lng, c.sp, c.tec, c.n, c.kg, c.depth, c.note, c.esito || 'cattura', MOON[c.moon], w.wind, w.gust, w.dir, w.press, w.ptrend, w.temp, w.sst, w.wave, w.cloud, c.sog].map(q).join(';'); });
   dl('catture-' + stamp() + '.csv', '﻿' + head.join(';') + '\n' + rows.join('\n'), 'text/csv'); };
-$('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:4, catches, sessions, passes, route, routes, set, marks}), 'application/json');
+$('xJson').onclick = () => dl('plotter-backup-' + stamp() + '.json', JSON.stringify({v:4, catches, sessions, passes, route, routes, set, marks, zones}), 'application/json');
 $('xIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const j = JSON.parse(await f.text()), n = {s:0, c:0, p:0}, shared = j.kind === 'uscita';
   if (Array.isArray(j.catches)){ const ids = new Set(catches.map(c => c.id)); j.catches.forEach(c => { if (!ids.has(c.id)){ catches.push(c); n.c++; } }); saveC(); catches.forEach(fishMark); }
@@ -1279,6 +1398,7 @@ $('xIn').onchange = async e => { const f = e.target.files[0]; e.target.value = '
   if (Array.isArray(j.passes)){ const ids = new Set(passes.map(x => x.id)); j.passes.forEach(x => { if (!ids.has(x.id)){ passes.push(x); n.p++; } }); passes.sort((a,b) => a.start-b.start); pSave(); passDraw(); }
   if (Array.isArray(j.route) && !route.length){ route = j.route; saveRoute(); }
   if (Array.isArray(j.routes)){ const ids = new Set(routes.map(x => x.id)); j.routes.forEach(x => { if (x && x.id && Array.isArray(x.pts) && !ids.has(x.id)) routes.push(x); }); S.set('routes', routes); rtList(); }
+  if (Array.isArray(j.zones)){ const ids = new Set(zones.map(x => x.id)); j.zones.forEach(x => { if (x && x.id && Array.isArray(x.pts) && !ids.has(x.id)) zones.push(x); }); S.set('zones', zones); }
   if (Array.isArray(j.marks)){ const ids = new Set(marks.map(x => x.id)); j.marks.forEach(x => { if (!ids.has(x.id)) marks.push(x); }); mkSaveS(); mkRedraw(); }
   say(n.s || n.c || n.p ? 'Importato: ' + n.s + (n.s === 1 ? ' uscita, ' : ' uscite, ') + n.c + ' catture, ' + n.p + ' attività.' : 'Niente di nuovo: era già tutto presente.', 4500); menuInfo(); } catch(err){ say('File non valido.', 3000); } };
 
@@ -1355,8 +1475,10 @@ function dEnd(){ mkDraw = null; if (dLine){ dLine.remove(); dLine = null; } }
 $('mkDraw').onclick = () => { const nm = $('mkN').value; mkDraw = {pts: [], nm, cur: mkCur}; editing = false; $('bRoute').classList.remove('on'); open('shDraw'); dRefresh(); };
 map.on('click', e => { if (!mkDraw) return; mkDraw.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); dRefresh(); });
 $('dUndo').onclick = () => { if (mkDraw){ mkDraw.pts.pop(); dRefresh(); } };
-$('dCancel').onclick = () => { const d = mkDraw; dEnd(); if (d && d.cur) mkOpen(d.cur); else close(); };
-$('dDone').onclick = () => { const d = mkDraw; if (!d || !d.pts.length) return; dEnd(); mkOpen(d.cur, d.pts.map(fmtC).join('\n')); if (d.nm) $('mkN').value = d.nm; };
+$('dCancel').onclick = () => { const d = mkDraw; dEnd(); if (d && d.zone){ open('shWhat'); whatShow(); } else if (d && d.cur) mkOpen(d.cur); else close(); };
+$('dDone').onclick = () => { const d = mkDraw; if (!d || !d.pts.length) return;
+  if (d.zone){ if (d.pts.length < 3) return say('Servono almeno 3 punti.', 2500); dEnd(); let k = zones.length + 1; while (zones.some(x => x.n === 'Zona ' + k)) k++; const z = {id:'z' + Date.now().toString(36), n:'Zona ' + k, pts:d.pts}; zones.push(z); S.set('zones', zones); wq.z = z.id; S.set('what', wq); open('shWhat'); whatShow(); return; }
+  dEnd(); mkOpen(d.cur, d.pts.map(fmtC).join('\n')); if (d.nm) $('mkN').value = d.nm; };
 // tocco lungo sulla mappa = nuovo punto
 { let lp = null; const mc = map.getContainer(), stop = () => { if (lp){ clearTimeout(lp.t); lp = null; } };
   mc.addEventListener('pointerdown', e => { stop(); if (!e.isPrimary || editing || mkDraw || e.target.closest('.leaflet-control,.leaflet-marker-icon,.leaflet-popup')) return;
@@ -1423,7 +1545,7 @@ addEventListener('orientationchange', () => setTimeout(() => map.invalidateSize(
 addEventListener('resize', () => setTimeout(() => map.invalidateSize(), 150));
 
 // ---------- Fogli e menu
-function close(){ document.querySelectorAll('.sheet').forEach(s => s.hidden = true); try { zRingOff(); } catch(e){} }
+function close(){ document.querySelectorAll('.sheet').forEach(s => s.hidden = true); try { zRingOff(); whatOff(); } catch(e){} }
 function open(id){ close(); $(id).hidden = false; if (id === 'shRoute'){ $(id).classList.remove('full'); $('rMore').textContent = 'Elenco'; legs(); } if (id === 'shMenu') menuInfo();
   if (id === 'shSum' && sess && $('sumTitle').textContent !== 'Uscita'){ $('sumTitle').textContent = 'Uscita in corso'; $('sumEnd').hidden = false; $('sumGo').hidden = false; } if (id === 'shAna') analysis(); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
@@ -1440,7 +1562,7 @@ function bathSync(){ const b = set.bati || {}; ['c','i'].forEach(k => { if (b[k]
   $('bathC').classList.toggle('on', !!b.c); $('bathI').classList.toggle('on', !!b.i);
   const lg = $('bathLeg'); lg.hidden = !b.c; if (b.c && !lg.src){ lg.onerror = () => { lg.hidden = true; lg.removeAttribute('src'); }; lg.src = BATH_URL + '?service=WMS&version=1.1.0&request=GetLegendGraphic&format=image/png&layer=emodnet:mean_rainbowcolour'; } }
 ['C','I'].forEach(k => $('bath' + k).onclick = () => { set.bati = set.bati || {}; set.bati[k.toLowerCase()] = !set.bati[k.toLowerCase()]; S.set('set', set); bathSync(); });
-const VER = '2026-12-13 · segnali comuni';
+const VER = '2026-12-28 · cosa pesco?';
 // Installazione come app (Chrome): il pulsante compare solo quando il browser la permette
 let instEv = null;
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -1505,6 +1627,7 @@ const SIMS = {mare:{lat:44.075, lng:12.585, out:55, dr:235, nome:'mare (Rimini, 
 function simStop(quiet){ if (!sim) return; clearInterval(sim); sim = null; simKind = null; last = null; sogF = cogF = null; if (!quiet) say('Simulatore spento: torno al GPS.', 2500); menuInfo(); }
 function simGo(kind){
   const was = simKind; simStop(true); if (was === kind){ say('Simulatore spento: torno al GPS.', 2500); return; }
+  if ((sess && !isSim(sess)) || (pact && !pact.sim)){ menuInfo(); return say('Hai un\'uscita o un\'attività vera in corso: chiudila prima di accendere il simulatore.', 4500); }
   const P = SIMS[kind]; simKind = kind;
   let lat = P.lat, lng = P.lng, k = 0, t = Date.now(), ph = 'drift', ds = [0, 0], dk = 0; last = null; sogF = cogF = null;
   sim = setInterval(() => { k++; t += 1000*8;
